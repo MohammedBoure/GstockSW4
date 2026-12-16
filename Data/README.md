@@ -8,3 +8,8 @@ SQL Server repository layer using `Microsoft.Data.SqlClient` and `Dapper` agains
 - `SettingsRepository.cs`: Reads and saves application settings on `[sett]`.
 - `LogRepository.cs`: Reads, searches, inserts, and clears audit logs on `[log]`.
 - `DashboardRepository.cs`: Computes live KPI counts and cash balance for `PageHome`.
+- `CatalogRepository.cs`: CRUD for `tunit`, `typmark`, `fammi`, `fammi2`, and `Tgroupe`.
+- `ProductRepository.cs`: Full product lifecycle (`product`, `pref`, `hisprod`, `prodhis`) and stock valuation.
+- `ClientRepository.cs`: Client CRUD (`client`, `cartf`) and credit/payment ledger (`credit`, `caisse`).
+- `SupplierRepository.cs`: Supplier CRUD (`fournisseur`) and credit/payment ledger (`fcredit`, `caisse`).
+- `TruckRepository.cs`: Truck CRUD (`camion`) and credit/payment ledger (`ccredit`, `caisse`).

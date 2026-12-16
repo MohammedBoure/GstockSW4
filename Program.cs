@@ -3,6 +3,7 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Windows.Forms;
 using GStockSW4.Data;
+using GStockSW4.Models;
 using GStockSW4.Services;
 using GStockSW4.Views.Forms;
 using GStockSW4.Views.Shell;
@@ -20,6 +21,11 @@ internal static class Program
         if (args.Any(a => string.Equals(a, "--verify-layer1", StringComparison.OrdinalIgnoreCase)))
         {
             return VerifyLayer1Async().GetAwaiter().GetResult();
+        }
+
+        if (args.Any(a => string.Equals(a, "--verify-layer2", StringComparison.OrdinalIgnoreCase)))
+        {
+            return VerifyLayer2Async().GetAwaiter().GetResult();
         }
 
         if (args.Any(a => string.Equals(a, "--verify-ui", StringComparison.OrdinalIgnoreCase)))
@@ -230,6 +236,97 @@ internal static class Program
         var metrics = await dashRepo.GetMetricsAsync();
 
         Console.WriteLine($"LAYER1_VERIFY_OK: Company={company.Nom}, TVA={settings.Tva}, Clients={metrics.ClientCount}, Products={metrics.ProductCount}");
+        return 0;
+    }
+
+    private static async Task<int> VerifyLayer2Async()
+    {
+        // 1. CatalogRepository CRUD
+        var catRepo = new CatalogRepository();
+        const string tempUnit = "__UNIT_L2__";
+        await catRepo.DeleteItemAsync(CatalogKind.Unit, tempUnit);
+        await catRepo.AddItemAsync(CatalogKind.Unit, tempUnit);
+        var units = await catRepo.GetItemsAsync(CatalogKind.Unit);
+        if (!units.Contains(tempUnit)) throw new InvalidOperationException("Catalog add failed.");
+        await catRepo.DeleteItemAsync(CatalogKind.Unit, tempUnit);
+
+        // 2. ProductRepository CRUD + Barcodes + Price History + Stock Valuation
+        var prodRepo = new ProductRepository();
+        const string tempRef = "__PROD_L2__";
+        await prodRepo.DeleteAsync(tempRef, "TEST");
+        var tempProd = new Product
+        {
+            Idref = tempRef,
+            Desi = "TEST PRODUCT LAYER 2",
+            Barcod = "999000111222",
+            Pa = 100m,
+            Pu = 120m,
+            Pch = 150m,
+            Qt = 5,
+            U = 2,
+            Qu = 4
+        };
+        await prodRepo.AddAsync(tempProd, "ADMIN");
+        var loadedProd = await prodRepo.GetByBarcodeAsync("999000111222")
+            ?? throw new InvalidOperationException("Product lookup by barcode failed.");
+        await prodRepo.AddBarcodeAsync(tempRef, "999000111333");
+        var barcodes = await prodRepo.GetBarcodesAsync(tempRef);
+        if (barcodes.Count < 2) throw new InvalidOperationException("Secondary barcode add failed.");
+        loadedProd.Pa = 110m;
+        await prodRepo.UpdateAsync(loadedProd, "ADMIN");
+        var valuation = await prodRepo.GetStockValuationAsync();
+        if (valuation.TotalAchat <= 0) throw new InvalidOperationException("Stock valuation failed.");
+        await prodRepo.DeleteAsync(tempRef, "ADMIN");
+
+        // 3. ClientRepository CRUD + Balance Ledger (Credit=1000, Verse=400 => 600)
+        var clientRepo = new ClientRepository();
+        const string tempClientCode = "9991";
+        await clientRepo.DeleteAsync(tempClientCode, "ADMIN");
+        await clientRepo.AddAsync(new Client { Nclient = tempClientCode, Raison = "CLIENT TEST L2" }, "ADMIN");
+        var cCredId = await clientRepo.AddManualCreditAsync(tempClientCode, 1000m, "Credit", "Test", "ADMIN");
+        var cPayId = await clientRepo.AddPaymentAsync(tempClientCode, 400m, "Espece", "Test", "ADMIN");
+        var cBal = await clientRepo.GetBalanceSummaryAsync(tempClientCode);
+        if (cBal.Credit != 600m) throw new InvalidOperationException($"Client credit mismatch: {cBal.Credit}");
+        await clientRepo.DeleteCreditMovementAsync(cCredId, tempClientCode);
+        await clientRepo.DeleteCreditMovementAsync(cPayId, tempClientCode);
+        await clientRepo.DeleteAsync(tempClientCode, "ADMIN");
+
+        // 4. SupplierRepository CRUD + Balance Ledger (Credit=500, Verse=200 => 300)
+        var supRepo = new SupplierRepository();
+        const string tempSupCode = "9992";
+        await supRepo.DeleteAsync(tempSupCode, "ADMIN");
+        await supRepo.AddAsync(new Supplier { Nfour = tempSupCode, Raison = "FOURNISSEUR TEST L2" }, "ADMIN");
+        var sCredId = await supRepo.AddManualCreditAsync(tempSupCode, 500m, "Credit", "Test", "ADMIN");
+        var sPayId = await supRepo.AddPaymentAsync(tempSupCode, 200m, "Espece", "Test", "ADMIN");
+        var sBal = await supRepo.GetBalanceSummaryAsync(tempSupCode);
+        if (sBal.Credit != 300m) throw new InvalidOperationException($"Supplier credit mismatch: {sBal.Credit}");
+        await supRepo.DeleteCreditMovementAsync(sCredId, tempSupCode);
+        await supRepo.DeleteCreditMovementAsync(sPayId, tempSupCode);
+        await supRepo.DeleteAsync(tempSupCode, "ADMIN");
+
+        // 5. TruckRepository CRUD + Balance Ledger (Credit=300, Verse=100 => 200)
+        var truckRepo = new TruckRepository();
+        const string tempTruckCode = "9993";
+        await truckRepo.DeleteAsync(tempTruckCode, "ADMIN");
+        await truckRepo.AddAsync(new Truck { Idca = tempTruckCode, Driver = "CHAUFFEUR TEST L2", Matricule = "12345-118-18" }, "ADMIN");
+        var tCredId = await truckRepo.AddManualCreditAsync(tempTruckCode, 300m, "Credit", "Test", "ADMIN");
+        var tPayId = await truckRepo.AddPaymentAsync(tempTruckCode, 100m, "Espece", "Test", "ADMIN");
+        var tBal = await truckRepo.GetBalanceSummaryAsync(tempTruckCode);
+        if (tBal.Credit != 200m) throw new InvalidOperationException($"Truck credit mismatch: {tBal.Credit}");
+        await truckRepo.DeleteCreditMovementAsync(tCredId, tempTruckCode);
+        await truckRepo.DeleteCreditMovementAsync(tPayId, tempTruckCode);
+        await truckRepo.DeleteAsync(tempTruckCode, "ADMIN");
+
+        // Clean up temporary caisse/log test rows generated during verification
+        await using (var conn = SqlConnectionFactory.CreateConnection())
+        {
+            await conn.OpenAsync();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = "DELETE FROM caisse WHERE ref IN ('9991','9992','9993'); DELETE FROM log WHERE ref IN ('__PROD_L2__','9991','9992','9993');";
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        Console.WriteLine($"LAYER2_VERIFY_OK: ClientBal={cBal.Credit:0.00}, SupplierBal={sBal.Credit:0.00}, TruckBal={tBal.Credit:0.00}");
         return 0;
     }
 
