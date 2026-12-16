@@ -1,0 +1,61 @@
+# Views/Forms Directory
+
+Secondary operational forms:
+
+- `LoadingSlipListForm.cs` / `LoadingSlipListForm.Designer.cs`: `Liste des Bons de Chargement` (Delphi `TFORM10`).
+- `ReturnSlipListForm.cs` / `ReturnSlipListForm.Designer.cs`: `Liste des Bons de Retour` (Delphi `TFORM11`).
+- `UserSelectionForm.cs` / `UserSelectionForm.Designer.cs`: `Form14` (Delphi `TFORM14`).
+- `UnitManagementForm.cs` / `UnitManagementForm.Designer.cs`: `UnitManagementForm` (Delphi `TFORM15`).
+- `OperationSelectorForm.cs` / `OperationSelectorForm.Designer.cs`: `Form16` (Delphi `TFORM16`).
+- `CashRegisterForm.cs` / `CashRegisterForm.Designer.cs`: `Caisse` (Delphi `TFORM18`).
+- `ClientSearchForm.cs` / `ClientSearchForm.Designer.cs`: `Form19` (Delphi `TFORM19`).
+- `LoginForm.cs` / `LoginForm.Designer.cs`: `Identification` (Delphi `TFORM2`).
+- `SettingsForm.cs` / `SettingsForm.Designer.cs`: `Form20` (Delphi `TFORM20`).
+- `PriceModeSelectorForm.cs` / `PriceModeSelectorForm.Designer.cs`: `Form21` (Delphi `TFORM21`).
+- `SupplierManagementForm.cs` / `SupplierManagementForm.Designer.cs`: `SupplierManagementForm` (Delphi `TFORM23`).
+- `DocumentTypeSelectorForm.cs` / `DocumentTypeSelectorForm.Designer.cs`: `DocumentTypeSelectorForm` (Delphi `TFORM24`).
+- `TruckManagementForm.cs` / `TruckManagementForm.Designer.cs`: `S` (Delphi `TFORM25`).
+- `PrintOperationSelectorForm.cs` / `PrintOperationSelectorForm.Designer.cs`: `Form26` (Delphi `TFORM26`).
+- `BarcodeTicketPrintForm.cs` / `BarcodeTicketPrintForm.Designer.cs`: `Form27` (Delphi `TFORM27`).
+- `BarcodeTicketPrintAltForm.cs` / `BarcodeTicketPrintAltForm.Designer.cs`: `Impression de tickets codes à barres ` (Delphi `TFORM28`).
+- `DocumentInfoForm.cs` / `DocumentInfoForm.Designer.cs`: `Form29` (Delphi `TFORM29`).
+- `ClientManagementForm.cs` / `ClientManagementForm.Designer.cs`: `Gestion de Client` (Delphi `TFORM3`).
+- `PosCounterForm.cs` / `PosCounterForm.Designer.cs`: `Form30` (Delphi `TFORM30`).
+- `FixedExpensesRecupForm.cs` / `FixedExpensesRecupForm.Designer.cs`: `Recup` (Delphi `TFORM31`).
+- `QuickModificationForm.cs` / `QuickModificationForm.Designer.cs`: `QuickModificationForm` (Delphi `TFORM32`).
+- `ReceiptSummaryForm.cs` / `ReceiptSummaryForm.Designer.cs`: `Form33` (Delphi `TFORM33`).
+- `ProductPriceHistoryForm.cs` / `ProductPriceHistoryForm.Designer.cs`: `Form34` (Delphi `TFORM34`).
+- `TotalsSummaryForm.cs` / `TotalsSummaryForm.Designer.cs`: `TotalsSummaryForm` (Delphi `TFORM35`).
+- `ExpensesForm.cs` / `ExpensesForm.Designer.cs`: `Dépenses` (Delphi `TFORM36`).
+- `ClientEditorForm.cs` / `ClientEditorForm.Designer.cs`: `Form37` (Delphi `TFORM37`).
+- `SoldProductsSummaryForm.cs` / `SoldProductsSummaryForm.Designer.cs`: `SoldProductsSummaryForm` (Delphi `TFORM38`).
+- `BarcodeListEditorForm.cs` / `BarcodeListEditorForm.Designer.cs`: `BarcodeListEditorForm` (Delphi `TFORM39`).
+- `ProductListForm.cs` / `ProductListForm.Designer.cs`: `Liste des produits` (Delphi `TFORM4`).
+- `FavoritesGridForm.cs` / `FavoritesGridForm.Designer.cs`: `Form40` (Delphi `TFORM40`).
+- `TvaRemiseDialogForm.cs` / `TvaRemiseDialogForm.Designer.cs`: `TvaRemiseDialogForm` (Delphi `TFORM41`).
+- `DiscountEntryForm.cs` / `DiscountEntryForm.Designer.cs`: `Form42` (Delphi `TFORM42`).
+- `UserPermissionsForm.cs` / `UserPermissionsForm.Designer.cs`: `Form43` (Delphi `TFORM43`).
+- `SupplierEditorForm.cs` / `SupplierEditorForm.Designer.cs`: `SupplierEditorForm` (Delphi `TFORM44`).
+- `WorkspaceHostForm.cs` / `WorkspaceHostForm.Designer.cs`: `Form45` (Delphi `TFORM45`).
+- `TablesSelectorForm.cs` / `TablesSelectorForm.Designer.cs`: `Form46` (Delphi `TFORM46`).
+- `TruckEditorForm.cs` / `TruckEditorForm.Designer.cs`: `Form47` (Delphi `TFORM47`).
+- `QuickAddProductForm.cs` / `QuickAddProductForm.Designer.cs`: `x` (Delphi `TFORM48`).
+- `ReturnViewForm.cs` / `ReturnViewForm.Designer.cs`: `Form49` (Delphi `TFORM49`).
+- `StockValuationForm.cs` / `StockValuationForm.Designer.cs`: `Stock` (Delphi `TFORM5`).
+- `PosClientCreditForm.cs` / `PosClientCreditForm.Designer.cs`: `Form50` (Delphi `TFORM50`).
+- `PendingListForm.cs` / `PendingListForm.Designer.cs`: `Form51` (Delphi `TFORM51`).
+- `BannerPopupForm.cs` / `BannerPopupForm.Designer.cs`: `Form52` (Delphi `TFORM52`).
+- `QuickItemEditForm.cs` / `QuickItemEditForm.Designer.cs`: `QuickItemEditForm` (Delphi `TFORM53`).
+- `ProductPriceQtyEditForm.cs` / `ProductPriceQtyEditForm.Designer.cs`: `ProductPriceQtyEditForm` (Delphi `TFORM54`).
+- `FavoritesBarForm.cs` / `FavoritesBarForm.Designer.cs`: `Form55` (Delphi `TFORM55`).
+- `PendingSlipsBarForm.cs` / `PendingSlipsBarForm.Designer.cs`: `Form56` (Delphi `TFORM56`).
+- `FloatingOverlayForm.cs` / `FloatingOverlayForm.Designer.cs`: `Form57` (Delphi `TFORM57`).
+- `DatabaseCompactProgressForm.cs` / `DatabaseCompactProgressForm.Designer.cs`: `Form58` (Delphi `TFORM58`).
+- `DeliveryNoteListForm.cs` / `DeliveryNoteListForm.Designer.cs`: `Form59` (Delphi `TFORM59`).
+- `ClientListForm.cs` / `ClientListForm.Designer.cs`: `Liste des clients` (Delphi `TFORM6`).
+- `SlipProductListForm.cs` / `SlipProductListForm.Designer.cs`: `Form60` (Delphi `TFORM60`).
+- `TotalReceiptDetailForm.cs` / `TotalReceiptDetailForm.Designer.cs`: `Détail du recette Total    ` (Delphi `TFORM61`).
+- `TotalDiscountDetailForm.cs` / `TotalDiscountDetailForm.Designer.cs`: `Détail du Remise Total` (Delphi `TFORM62`).
+- `SupplierListForm.cs` / `SupplierListForm.Designer.cs`: `Liste des Fournisseurs` (Delphi `TFORM7`).
+- `TruckListForm.cs` / `TruckListForm.Designer.cs`: `Liste des camion` (Delphi `TFORM8`).
+- `CashCounterForm.cs` / `CashCounterForm.Designer.cs`: `Form9` (Delphi `TFORM9`).

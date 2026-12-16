@@ -1,0 +1,190 @@
+#nullable enable
+using System.Drawing;
+using System.Windows.Forms;
+using GStockSW4.Controls;
+
+namespace GStockSW4.Views.Forms;
+
+partial class DiscountEntryForm
+{
+    private System.ComponentModel.IContainer? components = null;
+
+    private GradientLabel GradientLabel6 = null!;
+    private GradientLabel GradientLabel224 = null!;
+    private CalculatorControl AdvSmoothCalculator1 = null!;
+    private Panel Panel3 = null!;
+    private PictureBox Image1 = null!;
+    private LookupTextBox rms = null!;
+    private LookupTextBox prix = null!;
+    private LookupTextBox AdvLUEdit1 = null!;
+    private GlowButton Image68 = null!;
+    private GlowButton AdvMetroButton1 = null!;
+    private GlowButton BitBtn3 = null!;
+    private GlowButton AdvShapeButton3 = null!;
+    private GlowButton AdvShapeButton4 = null!;
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing && (components != null))
+        {
+            components.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+
+    private void InitializeComponent()
+    {
+        this.SuspendLayout();
+        GradientLabel6 = new GradientLabel();
+        GradientLabel6.Name = "GradientLabel6";
+        GradientLabel6.Location = new Point(0, 15);
+        GradientLabel6.Size = new Size(443, 30);
+        GradientLabel6.Font = UiFontStore.GetFont("Arial", 15.8f, FontStyle.Bold);
+        GradientLabel6.Text = "    Remise    ";
+        GradientLabel6.ColorFrom = Color.FromArgb(21, 98, 163);
+        GradientLabel6.ColorTo = Color.FromArgb(21, 98, 163);
+        GradientLabel6.ForeColor = Color.FromArgb(21, 98, 163);
+        GradientLabel6.TextAlign = ContentAlignment.MiddleCenter;
+        this.Controls.Add(GradientLabel6);
+        GradientLabel224 = new GradientLabel();
+        GradientLabel224.Name = "GradientLabel224";
+        GradientLabel224.Location = new Point(0, 0);
+        GradientLabel224.Size = new Size(441, 15);
+        GradientLabel224.Dock = DockStyle.Top;
+        GradientLabel224.Font = UiFontStore.GetFont("Century Gothic", 11.2f, FontStyle.Bold);
+        GradientLabel224.Text = "";
+        GradientLabel224.ColorFrom = Color.FromArgb(79, 144, 194);
+        GradientLabel224.ColorTo = Color.FromArgb(21, 98, 163);
+        GradientLabel224.ForeColor = Color.White;
+        GradientLabel224.TextAlign = ContentAlignment.MiddleCenter;
+        GradientLabel224.GradientHorizontal = false;
+        this.Controls.Add(GradientLabel224);
+        AdvSmoothCalculator1 = new CalculatorControl();
+        AdvSmoothCalculator1.Name = "AdvSmoothCalculator1";
+        AdvSmoothCalculator1.Location = new Point(-1, 191);
+        AdvSmoothCalculator1.Size = new Size(735, 402);
+        this.Controls.Add(AdvSmoothCalculator1);
+        Panel3 = new Panel();
+        Panel3.Name = "Panel3";
+        Panel3.Location = new Point(2, 61);
+        Panel3.Size = new Size(439, 208);
+        Image1 = new PictureBox();
+        Image1.Name = "Image1";
+        Image1.Location = new Point(0, 0);
+        Image1.Size = new Size(439, 208);
+        Image1.Image = UiImageStore.Get("img_a5ee51eccec5.bmp");
+        Image1.SizeMode = PictureBoxSizeMode.CenterImage;
+        Image1.BackColor = Color.Transparent;
+        Panel3.Controls.Add(Image1);
+        rms = new LookupTextBox();
+        rms.Name = "rms";
+        rms.Location = new Point(57, 45);
+        rms.Size = new Size(181, 35);
+        rms.Font = UiFontStore.GetFont("Arial", 20.2f, FontStyle.Bold);
+        rms.Text = "0.00";
+        rms.BorderColor = Color.Silver;
+        rms.BackColor = Color.FromArgb(226, 235, 239);
+        rms.ForeColor = Color.FromArgb(59, 59, 59);
+        rms.TextAlign = HorizontalAlignment.Center;
+        Panel3.Controls.Add(rms);
+        prix = new LookupTextBox();
+        prix.Name = "prix";
+        prix.Location = new Point(289, 45);
+        prix.Size = new Size(75, 35);
+        prix.Font = UiFontStore.GetFont("Arial", 20.2f, FontStyle.Bold);
+        prix.Text = "0";
+        prix.BorderColor = Color.Silver;
+        prix.BackColor = Color.FromArgb(226, 235, 239);
+        prix.ForeColor = Color.FromArgb(59, 59, 59);
+        prix.TextAlign = HorizontalAlignment.Center;
+        Panel3.Controls.Add(prix);
+        AdvLUEdit1 = new LookupTextBox();
+        AdvLUEdit1.Name = "AdvLUEdit1";
+        AdvLUEdit1.Location = new Point(154, 129);
+        AdvLUEdit1.Size = new Size(231, 35);
+        AdvLUEdit1.Font = UiFontStore.GetFont("Arial", 20.2f, FontStyle.Bold);
+        AdvLUEdit1.Text = "0.00";
+        AdvLUEdit1.BorderColor = Color.Silver;
+        AdvLUEdit1.BackColor = Color.FromArgb(226, 235, 239);
+        AdvLUEdit1.ForeColor = Color.FromArgb(59, 59, 59);
+        AdvLUEdit1.ReadOnly = true;
+        AdvLUEdit1.TextAlign = HorizontalAlignment.Center;
+        Panel3.Controls.Add(AdvLUEdit1);
+        Image68 = new GlowButton();
+        Image68.Name = "Image68";
+        Image68.Location = new Point(367, 43);
+        Image68.Size = new Size(30, 20);
+        Image68.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        Image68.Text = "";
+        Image68.ForeColor = SystemColors.WindowText;
+        Image68.NormalImage = UiImageStore.Get("img_af222371c6a9.png");
+        Panel3.Controls.Add(Image68);
+        AdvMetroButton1 = new GlowButton();
+        AdvMetroButton1.Name = "AdvMetroButton1";
+        AdvMetroButton1.Location = new Point(367, 64);
+        AdvMetroButton1.Size = new Size(30, 20);
+        AdvMetroButton1.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        AdvMetroButton1.Text = "";
+        AdvMetroButton1.ForeColor = SystemColors.WindowText;
+        AdvMetroButton1.NormalImage = UiImageStore.Get("img_e69d2661e6cd.png");
+        Panel3.Controls.Add(AdvMetroButton1);
+        this.Controls.Add(Panel3);
+        BitBtn3 = new GlowButton();
+        BitBtn3.Name = "BitBtn3";
+        BitBtn3.Location = new Point(1, 597);
+        BitBtn3.Size = new Size(291, 61);
+        BitBtn3.Font = UiFontStore.GetFont("Arial", 9.8f, FontStyle.Bold);
+        BitBtn3.Text = "Valider (Enter)";
+        BitBtn3.ForeColor = Color.Black;
+        BitBtn3.NormalImage = UiImageStore.Get("img_a2c837be9fe3.png");
+        BitBtn3.HotImage = UiImageStore.Get("img_f2cf98afaa31.png");
+        BitBtn3.DownImage = UiImageStore.Get("img_f2cf98afaa31.png");
+        BitBtn3.BackColorFrom = Color.FromArgb(190, 217, 238);
+        BitBtn3.BackColorTo = Color.FromArgb(160, 208, 238);
+        BitBtn3.HotColor = Color.FromArgb(45, 152, 218);
+        BitBtn3.DownColor = Color.FromArgb(69, 170, 242);
+        BitBtn3.BorderColor = Color.FromArgb(190, 217, 238);
+        BitBtn3.HotForeColor = Color.White;
+        this.Controls.Add(BitBtn3);
+        AdvShapeButton3 = new GlowButton();
+        AdvShapeButton3.Name = "AdvShapeButton3";
+        AdvShapeButton3.Location = new Point(146, 508);
+        AdvShapeButton3.Size = new Size(146, 80);
+        AdvShapeButton3.Font = UiFontStore.GetFont("Tahoma", 8.2f, FontStyle.Regular);
+        AdvShapeButton3.Text = "";
+        AdvShapeButton3.ForeColor = SystemColors.WindowText;
+        AdvShapeButton3.NormalImage = UiImageStore.Get("img_c953bf8b664e.png");
+        AdvShapeButton3.HotImage = UiImageStore.Get("img_c953bf8b664e.png");
+        AdvShapeButton3.DownImage = UiImageStore.Get("img_c953bf8b664e.png");
+        AdvShapeButton3.DisabledImage = UiImageStore.Get("img_c953bf8b664e.png");
+        AdvShapeButton3.ImageOnlyMode = true;
+        AdvShapeButton3.ShowBorder = false;
+        this.Controls.Add(AdvShapeButton3);
+        AdvShapeButton4 = new GlowButton();
+        AdvShapeButton4.Name = "AdvShapeButton4";
+        AdvShapeButton4.Location = new Point(293, 597);
+        AdvShapeButton4.Size = new Size(148, 61);
+        AdvShapeButton4.Font = UiFontStore.GetFont("Arial", 9.8f, FontStyle.Bold);
+        AdvShapeButton4.Text = "Quitter (ESC)";
+        AdvShapeButton4.ForeColor = Color.White;
+        AdvShapeButton4.NormalImage = UiImageStore.Get("img_d136cb3635d4.png");
+        AdvShapeButton4.HotImage = UiImageStore.Get("img_d136cb3635d4.png");
+        AdvShapeButton4.DownImage = UiImageStore.Get("img_d136cb3635d4.png");
+        AdvShapeButton4.BackColorFrom = Color.FromArgb(250, 82, 82);
+        AdvShapeButton4.BackColorTo = Color.FromArgb(179, 57, 57);
+        AdvShapeButton4.HotColor = Color.FromArgb(45, 152, 218);
+        AdvShapeButton4.DownColor = Color.FromArgb(69, 170, 242);
+        AdvShapeButton4.BorderColor = Color.FromArgb(250, 82, 82);
+        AdvShapeButton4.HotForeColor = Color.White;
+        this.Controls.Add(AdvShapeButton4);
+        this.AutoScaleMode = AutoScaleMode.None;
+        this.BackColor = SystemColors.Control;
+        this.ClientSize = new Size(441, 658);
+        this.Text = "Form42";
+        this.FormBorderStyle = FormBorderStyle.None;
+        this.StartPosition = FormStartPosition.CenterScreen;
+        this.Name = "DiscountEntryForm";
+        this.ResumeLayout(false);
+        this.PerformLayout();
+    }
+}
