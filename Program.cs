@@ -1,5 +1,9 @@
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
 using System.Windows.Forms;
 using GStockSW4.Services;
+using GStockSW4.Views.Forms;
 using GStockSW4.Views.Shell;
 
 namespace GStockSW4;
@@ -84,8 +88,90 @@ internal static class Program
             return 0;
         }
 
+        int capIdx = Array.FindIndex(args, a => string.Equals(a, "--capture-screens", StringComparison.OrdinalIgnoreCase));
+        if (capIdx >= 0 && capIdx + 1 < args.Length)
+        {
+            CaptureScreens(args[capIdx + 1]);
+            return 0;
+        }
+
         Application.Run(new MainForm());
         return 0;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    private static extern bool PrintWindow(IntPtr hwnd, IntPtr hdcBlt, uint nFlags);
+
+    private static Bitmap CaptureFormBitmap(Form f)
+    {
+        var bmp = new Bitmap(f.Width, f.Height);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            var hdc = g.GetHdc();
+            try
+            {
+                const uint PW_RENDERFULLCONTENT = 2;
+                if (!PrintWindow(f.Handle, hdc, PW_RENDERFULLCONTENT))
+                {
+                    g.ReleaseHdc(hdc);
+                    f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height));
+                    return bmp;
+                }
+            }
+            finally
+            {
+                try { g.ReleaseHdc(hdc); } catch { }
+            }
+        }
+        return bmp;
+    }
+
+    private static void CaptureScreens(string outputDir)
+    {
+        Directory.CreateDirectory(outputDir);
+        using (var main = new MainForm())
+        {
+            main.WindowState = FormWindowState.Normal;
+            main.StartPosition = FormStartPosition.Manual;
+            main.Location = new Point(-32000, -32000);
+            main.Size = new Size(1280, 740);
+            main.Show();
+            Application.DoEvents();
+
+            void SaveMain(int tabIdx, string pageKey, string fileName)
+            {
+                main.SelectRibbonAndPage(tabIdx, pageKey);
+                main.Refresh();
+                Application.DoEvents();
+                using var bmp = CaptureFormBitmap(main);
+                bmp.Save(Path.Combine(outputDir, fileName), ImageFormat.Png);
+            }
+
+            SaveMain(0, "Home", "01_PageHome.png");
+            SaveMain(1, "AdvOfficePage11", "02_PageVenteAccueil.png");
+            SaveMain(6, "AdvOfficePage14", "03_PageCamionAccueil.png");
+            SaveMain(1, "AjouteruneCommande", "04_PageAjouterCommande.png");
+            SaveMain(2, "Ajouterunproduit", "05_PageAjouterProduit.png");
+        }
+
+        void SaveForm(Form f, string fileName)
+        {
+            using (f)
+            {
+                f.WindowState = FormWindowState.Normal;
+                f.StartPosition = FormStartPosition.Manual;
+                f.Location = new Point(-32000, -32000);
+                f.Show();
+                f.Refresh();
+                Application.DoEvents();
+                using var bmp = CaptureFormBitmap(f);
+                bmp.Save(Path.Combine(outputDir, fileName), ImageFormat.Png);
+            }
+        }
+
+        SaveForm(new PosCounterForm(), "06_PosCounterForm.png");
+        SaveForm(new ProductListForm(), "07_ProductListForm.png");
+        Console.WriteLine("CAPTURE_OK");
     }
 
     private static void RegisterAllForms()

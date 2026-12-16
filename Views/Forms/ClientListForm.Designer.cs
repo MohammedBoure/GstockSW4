@@ -23,10 +23,10 @@ partial class ClientListForm
     private void InitializeComponent()
     {
         this.SuspendLayout();
-        
         this.AutoScaleMode = AutoScaleMode.None;
         this.BackColor = SystemColors.Control;
         this.ClientSize = new Size(772, 672);
+        
         this.Text = "Liste des clients";
         this.FormBorderStyle = FormBorderStyle.None;
         this.StartPosition = FormStartPosition.CenterScreen;

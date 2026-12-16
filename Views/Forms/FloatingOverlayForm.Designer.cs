@@ -23,10 +23,10 @@ partial class FloatingOverlayForm
     private void InitializeComponent()
     {
         this.SuspendLayout();
-        
         this.AutoScaleMode = AutoScaleMode.None;
         this.BackColor = Color.FromArgb(231, 239, 245);
         this.ClientSize = new Size(905, 340);
+        
         this.Text = "Form57";
         this.FormBorderStyle = FormBorderStyle.None;
         this.Name = "FloatingOverlayForm";

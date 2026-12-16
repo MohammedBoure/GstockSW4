@@ -5,8 +5,16 @@ using System.Windows.Forms;
 
 namespace GStockSW4.Controls;
 
+public enum ButtonGlyphLayout
+{
+    Left,
+    Right,
+    Top,
+    Bottom
+}
+
 /// <summary>
-/// Custom double-buffered button supporting hover/down/disabled images and gradients,
+/// Custom double-buffered button supporting hover/down/disabled images, glyph layouts, and gradients,
 /// matching Delphi TMS TAdvGlowButton, TAdvMetroButton, TAdvShapeButton, and TBitBtn.
 /// </summary>
 public class GlowButton : Control
@@ -68,6 +76,12 @@ public class GlowButton : Control
     public bool ImageOnlyMode { get; set; }
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool IsFlatTextBadge { get; set; }
+
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public ButtonGlyphLayout GlyphLayout { get; set; } = ButtonGlyphLayout.Left;
+
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool ShowBorder { get; set; } = true;
 
     protected override void OnMouseEnter(EventArgs e)
@@ -126,21 +140,48 @@ public class GlowButton : Control
                     ? (HotImage ?? NormalImage)
                     : NormalImage;
 
+        if (IsFlatTextBadge)
+        {
+            UiCompositeHelper.DrawSiblingPictureBackgrounds(this, e.Graphics);
+            var badgeTextColor = !Enabled ? Color.Gray : ForeColor;
+            if (!string.IsNullOrWhiteSpace(Text))
+            {
+                TextRenderer.DrawText(e.Graphics, Text, Font, rect, badgeTextColor,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+            }
+            return;
+        }
+
+        if (ImageOnlyMode)
+        {
+            UiCompositeHelper.DrawSiblingPictureBackgrounds(this, e.Graphics);
+        }
+
+        if (!Enabled && string.IsNullOrWhiteSpace(Text) && activeImg == null)
+        {
+            using (var b = new SolidBrush(Color.FromArgb(238, 243, 248)))
+                e.Graphics.FillRectangle(b, rect);
+            using (var pen = new Pen(Color.FromArgb(220, 229, 238), 1f))
+                e.Graphics.DrawRectangle(pen, 0, 0, rect.Width - 1, rect.Height - 1);
+            return;
+        }
+
         if (!ImageOnlyMode)
         {
-            if (_isPressed && DownColor != Color.Empty)
+            if (_isPressed && DownColor != Color.Empty && DownColor != Color.Transparent)
             {
                 using var b = new SolidBrush(DownColor);
                 e.Graphics.FillRectangle(b, rect);
             }
-            else if (_isHovered && HotColor != Color.Empty)
+            else if (_isHovered && HotColor != Color.Empty && HotColor != Color.Transparent)
             {
                 using var b = new SolidBrush(HotColor);
                 e.Graphics.FillRectangle(b, rect);
             }
             else if (BackColorFrom != Color.Transparent)
             {
-                using var b = new LinearGradientBrush(rect, BackColorFrom, BackColorTo == Color.Empty ? BackColorFrom : BackColorTo, LinearGradientMode.Vertical);
+                var c2 = (BackColorTo == Color.Empty || BackColorTo == Color.Transparent) ? BackColorFrom : BackColorTo;
+                using var b = new LinearGradientBrush(rect, BackColorFrom, c2, LinearGradientMode.Vertical);
                 e.Graphics.FillRectangle(b, rect);
             }
 
@@ -161,26 +202,50 @@ public class GlowButton : Control
         {
             if (ImageOnlyMode || string.IsNullOrWhiteSpace(Text))
             {
-                // Fit image centered preserving aspect ratio if smaller or scaling down if larger
-                var drawRect = GetCenteredImageRect(rect, activeImg.Size, stretchIfLarger: true);
+                var drawRect = GetCenteredImageRect(rect, activeImg.Size, stretchIfLarger: false);
                 e.Graphics.DrawImage(activeImg, drawRect);
+                return;
             }
-            else
-            {
-                int maxImgSize = Math.Min(Math.Max(16, rect.Height - 10), 32);
-                var imgSize = activeImg.Width <= maxImgSize && activeImg.Height <= maxImgSize
-                    ? activeImg.Size
-                    : new Size(maxImgSize, maxImgSize);
 
-                int imgX = 8;
-                int imgY = (rect.Height - imgSize.Height) / 2;
+            if (GlyphLayout is ButtonGlyphLayout.Top or ButtonGlyphLayout.Bottom)
+            {
+                int availH = Math.Max(16, rect.Height - 24);
+                var imgSize = FitProportionally(activeImg.Size, rect.Width - 10, availH);
+                int imgX = (rect.Width - imgSize.Width) / 2;
+                int imgY = GlyphLayout == ButtonGlyphLayout.Top ? 4 : Math.Max(4, rect.Height - imgSize.Height - 4);
                 e.Graphics.DrawImage(activeImg, new Rectangle(imgX, imgY, imgSize.Width, imgSize.Height));
 
-                var textRect = new Rectangle(imgX + imgSize.Width + 4, 0, Math.Max(1, rect.Width - (imgX + imgSize.Width + 8)), rect.Height);
+                var textRect = GlyphLayout == ButtonGlyphLayout.Top
+                    ? new Rectangle(4, imgY + imgSize.Height + 2, rect.Width - 8, Math.Max(14, rect.Height - (imgY + imgSize.Height + 4)))
+                    : new Rectangle(4, 2, rect.Width - 8, Math.Max(14, imgY - 4));
+
                 TextRenderer.DrawText(e.Graphics, Text, Font, textRect, textColor,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
                 return;
             }
+
+            int maxW = Math.Max(16, (int)(rect.Width * 0.45f));
+            int maxH = Math.Max(16, rect.Height - 6);
+            var lrSize = FitProportionally(activeImg.Size, maxW, maxH);
+            int ly = (rect.Height - lrSize.Height) / 2;
+
+            if (GlyphLayout == ButtonGlyphLayout.Right)
+            {
+                int ix = Math.Max(4, rect.Width - lrSize.Width - 6);
+                e.Graphics.DrawImage(activeImg, new Rectangle(ix, ly, lrSize.Width, lrSize.Height));
+                var textRect = new Rectangle(6, 0, Math.Max(1, ix - 8), rect.Height);
+                TextRenderer.DrawText(e.Graphics, Text, Font, textRect, textColor,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
+            }
+            else
+            {
+                int ix = 6;
+                e.Graphics.DrawImage(activeImg, new Rectangle(ix, ly, lrSize.Width, lrSize.Height));
+                var textRect = new Rectangle(ix + lrSize.Width + 4, 0, Math.Max(1, rect.Width - (ix + lrSize.Width + 8)), rect.Height);
+                TextRenderer.DrawText(e.Graphics, Text, Font, textRect, textColor,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
+            }
+            return;
         }
 
         if (!string.IsNullOrWhiteSpace(Text))
@@ -188,6 +253,14 @@ public class GlowButton : Control
             TextRenderer.DrawText(e.Graphics, Text, Font, rect, textColor,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
         }
+    }
+
+    private static Size FitProportionally(Size src, int maxW, int maxH)
+    {
+        if (src.Width <= 0 || src.Height <= 0) return new Size(16, 16);
+        if (src.Width <= maxW && src.Height <= maxH) return src;
+        float ratio = Math.Min((float)maxW / src.Width, (float)maxH / src.Height);
+        return new Size(Math.Max(1, (int)(src.Width * ratio)), Math.Max(1, (int)(src.Height * ratio)));
     }
 
     private static Rectangle GetCenteredImageRect(Rectangle bounds, Size imgSize, bool stretchIfLarger)

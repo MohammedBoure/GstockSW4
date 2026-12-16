@@ -2,8 +2,68 @@ using System.Collections.Concurrent;
 using System.Drawing;
 using System.Drawing.Text;
 using System.IO;
+using System.Windows.Forms;
 
 namespace GStockSW4.Controls;
+
+/// <summary>
+/// Shared GDI+ helpers for sibling transparency compositing over PictureBox backgrounds.
+/// </summary>
+public static class UiCompositeHelper
+{
+    public static void DrawSiblingPictureBackgrounds(Control ctrl, Graphics g)
+    {
+        var parent = ctrl.Parent;
+        if (parent == null) return;
+
+        int myIdx = parent.Controls.GetChildIndex(ctrl);
+        // Controls with higher index are behind 'ctrl' in WinForms WM_PAINT Z-order
+        for (int i = parent.Controls.Count - 1; i > myIdx; i--)
+        {
+            var sib = parent.Controls[i];
+            if (!sib.Visible) continue;
+            if (sib is PictureBox pb && pb.Image != null && pb.Bounds.IntersectsWith(ctrl.Bounds))
+            {
+                var state = g.Save();
+                int dx = pb.Left - ctrl.Left;
+                int dy = pb.Top - ctrl.Top;
+                g.TranslateTransform(dx, dy);
+                DrawPictureBoxImage(pb, g);
+                g.Restore(state);
+            }
+        }
+    }
+
+    private static void DrawPictureBoxImage(PictureBox pb, Graphics g)
+    {
+        var img = pb.Image;
+        if (img == null || pb.Width <= 0 || pb.Height <= 0) return;
+
+        if (pb.SizeMode == PictureBoxSizeMode.StretchImage)
+        {
+            g.DrawImage(img, 0, 0, pb.Width, pb.Height);
+        }
+        else if (pb.SizeMode == PictureBoxSizeMode.Zoom)
+        {
+            float ratio = Math.Min((float)pb.Width / img.Width, (float)pb.Height / img.Height);
+            int w = Math.Max(1, (int)(img.Width * ratio));
+            int h = Math.Max(1, (int)(img.Height * ratio));
+            int x = (pb.Width - w) / 2;
+            int y = (pb.Height - h) / 2;
+            g.DrawImage(img, x, y, w, h);
+        }
+        else if (pb.SizeMode == PictureBoxSizeMode.CenterImage)
+        {
+            int x = (pb.Width - img.Width) / 2;
+            int y = (pb.Height - img.Height) / 2;
+            g.DrawImage(img, x, y, img.Width, img.Height);
+        }
+        else
+        {
+            g.DrawImage(img, 0, 0, img.Width, img.Height);
+        }
+    }
+}
 
 /// <summary>
 /// Thread-safe cached loader for extracted UI images stored under Assets/Images.

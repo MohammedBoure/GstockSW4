@@ -25,8 +25,15 @@ public class CircularProgressControl : Control
 
     public CircularProgressControl()
     {
-        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
-        Size = new Size(48, 48);
+        SetStyle(
+            ControlStyles.AllPaintingInWmPaint |
+            ControlStyles.UserPaint |
+            ControlStyles.OptimizedDoubleBuffer |
+            ControlStyles.ResizeRedraw |
+            ControlStyles.SupportsTransparentBackColor,
+            true);
+        BackColor = Color.Transparent;
+        Size = new Size(130, 130);
     }
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -39,11 +46,20 @@ public class CircularProgressControl : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        var rect = new Rectangle(4, 4, Math.Max(8, Width - 8), Math.Max(8, Height - 8));
-        using var bgPen = new Pen(Color.FromArgb(220, 226, 234), 4f);
-        using var fgPen = new Pen(Color.FromArgb(45, 110, 210), 4f);
+        int diameter = Math.Max(24, Math.Min(Width, Height) - 16);
+        int x = (Width - diameter) / 2;
+        int y = (Height - diameter) / 2;
+        var rect = new Rectangle(x, y, diameter, diameter);
+
+        using var bgPen = new Pen(Color.FromArgb(217, 227, 238), 10f);
+        using var fgPen = new Pen(Color.FromArgb(53, 144, 194), 10f)
+        {
+            StartCap = LineCap.Round,
+            EndCap = LineCap.Round
+        };
         e.Graphics.DrawEllipse(bgPen, rect);
-        e.Graphics.DrawArc(fgPen, rect, -90, (int)(360f * _value / 100f));
+        if (_value > 0)
+            e.Graphics.DrawArc(fgPen, rect, -90, (int)(360f * _value / 100f));
     }
 }
 

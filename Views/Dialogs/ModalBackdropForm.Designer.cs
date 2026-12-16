@@ -23,10 +23,10 @@ partial class ModalBackdropForm
     private void InitializeComponent()
     {
         this.SuspendLayout();
-        
         this.AutoScaleMode = AutoScaleMode.None;
         this.BackColor = Color.Black;
         this.ClientSize = new Size(1247, 638);
+        
         this.Text = "Form13";
         this.FormBorderStyle = FormBorderStyle.None;
         this.WindowState = FormWindowState.Maximized;

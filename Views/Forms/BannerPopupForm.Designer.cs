@@ -23,6 +23,9 @@ partial class BannerPopupForm
     private void InitializeComponent()
     {
         this.SuspendLayout();
+        this.AutoScaleMode = AutoScaleMode.None;
+        this.BackColor = SystemColors.Control;
+        this.ClientSize = new Size(730, 240);
         Image1 = new PictureBox();
         Image1.Name = "Image1";
         Image1.Location = new Point(0, 0);
@@ -31,9 +34,6 @@ partial class BannerPopupForm
         Image1.SizeMode = PictureBoxSizeMode.CenterImage;
         Image1.BackColor = Color.Transparent;
         this.Controls.Add(Image1);
-        this.AutoScaleMode = AutoScaleMode.None;
-        this.BackColor = SystemColors.Control;
-        this.ClientSize = new Size(730, 240);
         this.Text = "Form52";
         this.FormBorderStyle = FormBorderStyle.None;
         this.StartPosition = FormStartPosition.CenterScreen;

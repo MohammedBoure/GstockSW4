@@ -23,10 +23,10 @@ partial class WorkspaceHostForm
     private void InitializeComponent()
     {
         this.SuspendLayout();
-        
         this.AutoScaleMode = AutoScaleMode.None;
         this.BackColor = SystemColors.Control;
         this.ClientSize = new Size(1000, 700);
+        
         this.Text = "Form45";
         this.FormBorderStyle = FormBorderStyle.None;
         this.Name = "WorkspaceHostForm";

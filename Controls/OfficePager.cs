@@ -37,10 +37,10 @@ public class OfficePager : Control
     public int TabHeight { get; set; } = 30;
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public Color TabBarBackColor { get; set; } = Color.FromArgb(45, 92, 165);
+    public Color TabBarBackColor { get; set; } = Color.FromArgb(79, 144, 194);
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public Color TabBarBackColorTo { get; set; } = Color.FromArgb(75, 125, 200);
+    public Color TabBarBackColorTo { get; set; } = Color.FromArgb(85, 97, 163);
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Color TabNormalColor { get; set; } = Color.Transparent;
@@ -49,22 +49,22 @@ public class OfficePager : Control
     public Color TabSelectedColor { get; set; } = Color.White;
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public Color TabHoverColor { get; set; } = Color.FromArgb(240, 245, 255);
+    public Color TabHoverColor { get; set; } = Color.FromArgb(230, 240, 252);
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Color TabTextColor { get; set; } = Color.White;
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public Color TabSelectedTextColor { get; set; } = Color.FromArgb(30, 60, 120);
+    public Color TabSelectedTextColor { get; set; } = Color.FromArgb(33, 86, 147);
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Color TabHoverTextColor { get; set; } = Color.Red;
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public Color PageBorderColor { get; set; } = Color.FromArgb(212, 212, 212);
+    public Color PageBorderColor { get; set; } = Color.FromArgb(204, 214, 224);
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public Color PageBackColor { get; set; } = SystemColors.Control;
+    public Color PageBackColor { get; set; } = Color.FromArgb(245, 247, 250);
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Font TabFont { get; set; }
@@ -96,6 +96,10 @@ public class OfficePager : Control
         {
             SelectedIndex = 0;
         }
+        else
+        {
+            UpdatePageVisibility();
+        }
         Invalidate();
     }
 
@@ -123,20 +127,23 @@ public class OfficePager : Control
     private void LayoutPages()
     {
         int top = ShowTabs ? TabHeight : 0;
-        var area = new Rectangle(0, top, Math.Max(1, Width), Math.Max(1, Height - top));
+        int bottomPad = ShowTabs ? 1 : 0;
+        var area = new Rectangle(0, top, Math.Max(1, Width), Math.Max(1, Height - top - bottomPad));
         foreach (var pg in _pages)
         {
             pg.Bounds = area;
         }
         ComputeTabRects();
+        UpdatePageVisibility();
     }
 
     private void UpdatePageVisibility()
     {
         for (int i = 0; i < _pages.Count; i++)
         {
-            _pages[i].Visible = (i == _selectedIndex);
-            if (i == _selectedIndex)
+            bool active = (i == _selectedIndex);
+            _pages[i].Visible = active;
+            if (active)
             {
                 _pages[i].BringToFront();
             }
@@ -161,7 +168,7 @@ public class OfficePager : Control
             var title = string.IsNullOrWhiteSpace(pg.PageTitle) ? pg.Name : pg.PageTitle;
             var measured = TextRenderer.MeasureText(g, title, TabFont);
             int w = Math.Max(70, measured.Width + 24);
-            _tabRects.Add(new Rectangle(x, 2, w, Math.Max(18, TabHeight - 2)));
+            _tabRects.Add(new Rectangle(x, 3, w, Math.Max(18, TabHeight - 3)));
             x += w + 2;
         }
     }
@@ -220,7 +227,9 @@ public class OfficePager : Control
         if (ShowTabs)
         {
             var barRect = new Rectangle(0, 0, rect.Width, TabHeight);
-            using (var barBrush = new LinearGradientBrush(barRect, TabBarBackColor, TabBarBackColorTo, LinearGradientMode.Horizontal))
+            var c1 = TabBarBackColor == Color.Transparent ? Color.FromArgb(79, 144, 194) : TabBarBackColor;
+            var c2 = TabBarBackColorTo == Color.Transparent ? c1 : TabBarBackColorTo;
+            using (var barBrush = new LinearGradientBrush(barRect, c1, c2, LinearGradientMode.Horizontal))
             {
                 e.Graphics.FillRectangle(barBrush, barRect);
             }
@@ -259,9 +268,15 @@ public class OfficePager : Control
         }
 
         var bodyRect = new Rectangle(0, ShowTabs ? TabHeight : 0, rect.Width, Math.Max(1, rect.Height - (ShowTabs ? TabHeight : 0)));
-        using (var bg = new SolidBrush(PageBackColor))
+        using (var bg = new SolidBrush(PageBackColor == Color.Transparent ? SystemColors.Control : PageBackColor))
         {
             e.Graphics.FillRectangle(bg, bodyRect);
+        }
+
+        if (ShowTabs && PageBorderColor != Color.Transparent)
+        {
+            using var sepPen = new Pen(PageBorderColor, 1f);
+            e.Graphics.DrawLine(sepPen, 0, rect.Height - 1, rect.Width, rect.Height - 1);
         }
     }
 }
