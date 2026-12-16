@@ -24,3 +24,4 @@ SQL Server repository layer using `Microsoft.Data.SqlClient` and `Dapper` agains
 - `CashRegisterRepository.cs`: Cash register inflows/outflows (`caisse`).
 - `ExpenseRepository.cs`: Variable expenses (`frais`) and fixed overhead charges (`recup`).
 - `StatisticsRepository.cs`: Period revenue/profit/TVA/credit KPIs, product statistics, and consolidated credit overview queries.
+- `TableRepository.cs`: POS table management on `[tabl]`.

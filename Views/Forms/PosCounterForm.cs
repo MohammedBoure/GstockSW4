@@ -96,6 +96,36 @@ public partial class PosCounterForm : Form
 
         AdvGlowButton17.Click += async (_, _) => await HoldCurrentSlipAsync();
         AdvMetroButton14.Click += async (_, _) => await PickClientAsync();
+        AdvMetroButton3.Click += (_, _) =>
+        {
+            using var dlg = new TablesSelectorForm();
+            if (dlg.ShowDialog(this) == DialogResult.OK && !string.IsNullOrWhiteSpace(dlg.SelectedTable))
+                GradientLabel18.Text = dlg.SelectedTable;
+        };
+        AdvGlowButton11.Click += (_, _) =>
+        {
+            using var dlg = new TotalsSummaryForm();
+            dlg.LoadLines(_cart.ToList());
+            dlg.ShowDialog(this);
+        };
+        AdvGlowButton15.Click += (_, _) =>
+        {
+            if (_cart.Count == 0) return;
+            var net = GetNetPayable();
+            var doc = new PosDocument
+            {
+                Ref = Edit6.Text,
+                DateF = DateTime.Today,
+                Tim = DateTime.Now.ToString("HH:mm:ss"),
+                Nclient = _client.Nclient,
+                Raison = _client.Raison,
+                Mont = net,
+                Rms = _remiseAmount,
+                Vers = ToggleSwitch1.Checked ? net : 0m
+            };
+            doc.Rest = Math.Max(0m, doc.Mont - doc.Vers);
+            PrintService.PrintPosReceipt(doc, _cart.ToList(), this);
+        };
         ToggleSwitch1.CheckedChanged += (_, _) =>
         {
             if (ToggleSwitch1.Checked)

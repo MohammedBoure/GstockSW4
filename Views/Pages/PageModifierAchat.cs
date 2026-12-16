@@ -61,6 +61,11 @@ public partial class PageModifierAchat : UserControl
         AdvGlowButton103.Click += async (_, _) => await SaveChangesAsync();
         BitBtn25.Click += async (_, _) => await DeleteCurrentDocumentAsync();
         AdvGlowButton63.Click += (_, _) => ShowDocumentsGrid();
+        BitBtn24.Click += (_, _) =>
+        {
+            if (_currentDoc != null)
+                PrintService.PrintPurchaseDocument(_currentDoc, _lines.ToList(), owner: FindForm());
+        };
     }
 
     private void ShowDocumentsGrid()

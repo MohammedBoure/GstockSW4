@@ -313,4 +313,39 @@ public sealed class ClientRepository
             """,
             new { nclient }, tx);
     }
+
+    public async Task<IReadOnlyList<LoyaltyCardEntry>> GetLoyaltyCardsAsync(string nclient)
+    {
+        const string sql = """
+            SELECT
+                id AS Id,
+                ISNULL(nclient, '') AS Nclient,
+                ISNULL(ncoun, 0) AS Ncoun,
+                ISNULL(nbr, 0) AS Nbr,
+                ISNULL(nmon, 0) AS Nmon,
+                ISNULL(mon, 0) AS Mon,
+                ISNULL(dat, GETDATE()) AS Dat,
+                ISNULL(tim, '') AS Tim,
+                ISNULL(act, 0) AS Act
+            FROM cartf
+            WHERE nclient = @nclient
+            ORDER BY id DESC;
+            """;
+        await using var conn = SqlConnectionFactory.CreateConnection();
+        return (await conn.QueryAsync<LoyaltyCardEntry>(sql, new { nclient })).AsList();
+    }
+
+    public async Task SaveLoyaltyCardAsync(string nclient, decimal nmon, decimal mon, bool act)
+    {
+        await using var conn = SqlConnectionFactory.CreateConnection();
+        var updated = await conn.ExecuteAsync(
+            "UPDATE cartf SET nmon = @nmon, mon = @mon, act = @act, dat = GETDATE(), tim = @tim WHERE nclient = @nclient;",
+            new { nclient, nmon, mon, act, tim = DateTime.Now.ToString("HH:mm:ss") });
+        if (updated == 0)
+        {
+            await conn.ExecuteAsync(
+                "INSERT INTO cartf (nclient, ncoun, nbr, nmon, mon, dat, tim, act) VALUES (@nclient, 1, 0, @nmon, @mon, GETDATE(), @tim, @act);",
+                new { nclient, nmon, mon, act, tim = DateTime.Now.ToString("HH:mm:ss") });
+        }
+    }
 }

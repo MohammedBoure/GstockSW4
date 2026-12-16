@@ -40,6 +40,11 @@ public partial class PageStockDetails : UserControl
 
         DBAdvGrid3.SelectionChanged += async (_, _) => await LoadSelectedAuditAsync();
         AdvGlowButton123.Click += (_, _) => OpenSelectedHistory();
+        AdvGlowButton120.Click += (_, _) =>
+        {
+            using var dlg = new PrintOperationSelectorForm();
+            dlg.ShowDialog(FindForm());
+        };
     }
 
     private async Task RefreshAsync()

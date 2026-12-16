@@ -81,6 +81,28 @@ public partial class PageAchat : UserControl
         BitBtn21.Click += async (_, _) => await SavePurchaseAsync();
         AdvGlowButton151.Click += async (_, _) => await SavePurchaseAsync();
         AdvGlowButton84.Click += (_, _) => ClearCart();
+        BitBtn20.Click += (_, _) => PrintPreviewCart();
+        AdvGlowButton48.Click += (_, _) => PrintPreviewCart();
+    }
+
+    private void PrintPreviewCart()
+    {
+        if (_cart.Count == 0) return;
+        var doc = new PurchaseDocument
+        {
+            Ref = AdvLUEdit139.Text,
+            DateR = DateTimePicker12.Value.Date,
+            Nfour = Edit81.Text.Trim(),
+            Raison = Edit80.Text.Trim(),
+            Typ = _docType,
+            Mont = ParseDec(Edit90.Text),
+            Tva = ParseDec(AdvLUEdit165.Text),
+            Rms = ParseDec(AdvLUEdit166.Text),
+            Ttc = ParseDec(AdvLUEdit167.Text),
+            Vers = ParseDec(AdvLUEdit1.Text)
+        };
+        doc.Rest = doc.Ttc - doc.Vers;
+        PrintService.PrintPurchaseDocument(doc, _cart.ToList(), owner: FindForm());
     }
 
     private async Task InitializePageAsync()

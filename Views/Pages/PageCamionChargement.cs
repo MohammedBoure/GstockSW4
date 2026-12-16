@@ -67,6 +67,20 @@ public partial class PageCamionChargement : UserControl
             using var f = new ReturnSlipListForm();
             f.ShowDialog(FindForm());
         };
+        BitBtn30.Click += (_, _) =>
+        {
+            if (_cart.Count == 0) return;
+            var doc = new TruckLoadingDocument
+            {
+                Ref = AdvLUEdit131.Text,
+                DateFc = DateTimePicker4.Value.Date,
+                Idca = Edit42.Text.Trim(),
+                Driver = Edit45.Text.Trim(),
+                Seller = Edit40.Text.Trim(),
+                Mont = _cart.Sum(x => x.Montc)
+            };
+            PrintService.PrintTruckSlip(doc, _cart.ToList(), owner: FindForm());
+        };
     }
 
     private async Task InitializePageAsync()

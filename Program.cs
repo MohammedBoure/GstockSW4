@@ -39,6 +39,11 @@ internal static class Program
             return VerifyLayer4Async().GetAwaiter().GetResult();
         }
 
+        if (args.Any(a => string.Equals(a, "--verify-layer5", StringComparison.OrdinalIgnoreCase)))
+        {
+            return VerifyLayer5Async().GetAwaiter().GetResult();
+        }
+
         if (args.Any(a => string.Equals(a, "--verify-ui", StringComparison.OrdinalIgnoreCase)))
         {
             MainForm.IsHeadlessTestMode = true;
@@ -727,6 +732,83 @@ internal static class Program
         }
 
         Console.WriteLine($"LAYER4_VERIFY_OK: Load={loadDoc.Ref}(TruckCredit={truckBal.Credit:0.00}), VenteCamion={summary.VenteCamion:0.00}, Frais={summary.FraisDepenses:0.00}, ChargesFixe={summary.ChargesFixe:0.00}");
+        return 0;
+    }
+
+    private static async Task<int> VerifyLayer5Async()
+    {
+        // 1. TableRepository CRUD
+        var tableRepo = new TableRepository();
+        var tableId = await tableRepo.AddAsync("__T99__", "Etage 01", "1");
+        var tables = await tableRepo.GetAllAsync("Etage 01");
+        if (!tables.Any(t => t.Id == tableId && t.Tablnbr == "__T99__"))
+            throw new InvalidOperationException("TableRepository CRUD failed.");
+        await tableRepo.DeleteAsync(tableId);
+
+        // 2. Client Loyalty Card (cartf)
+        var clientRepo = new ClientRepository();
+        const string tempClient = "9961";
+        await clientRepo.DeleteAsync(tempClient, "ADMIN");
+        await clientRepo.AddAsync(new Client { Nclient = tempClient, Raison = "LOYALTY TEST" }, "ADMIN");
+        await clientRepo.SaveLoyaltyCardAsync(tempClient, 5000m, 10000m, true);
+        var cards = await clientRepo.GetLoyaltyCardsAsync(tempClient);
+        if (cards.Count == 0 || cards[0].Nmon != 5000m)
+            throw new InvalidOperationException("Loyalty card save/read failed.");
+
+        await clientRepo.DeleteAsync(tempClient, "ADMIN");
+        await using (var conn = SqlConnectionFactory.CreateConnection())
+        {
+            await conn.ExecuteAsync("DELETE FROM cartf WHERE nclient = @c; DELETE FROM log WHERE ref = @c OR client = @c;", new { c = tempClient });
+        }
+
+        // 3. Barcode ticket rendering (all 3 dimensions)
+        var ticketCount = 0;
+        foreach (var size in new[] { TicketSize.Small4x2, TicketSize.Medium5x3, TicketSize.Large58x43 })
+        {
+            using var bmp = BarcodeRenderer.RenderTicketBitmap("PRODUIT TEST", "613000112233", 250m, size);
+            if (bmp.Width <= 100 || bmp.Height <= 50)
+                throw new InvalidOperationException($"Ticket render invalid for {size}");
+            ticketCount++;
+        }
+
+        // 4. Document & POS preview bitmap rendering (FR + AR modes)
+        var sampleSale = new SaleDocument
+        {
+            Ref = "0001/26",
+            DateF = DateTime.Today,
+            Raison = "CLIENT SAMPLE",
+            Typ = "Facture",
+            Mont = 1500m,
+            Tva = 285m,
+            Ttc = 1785m,
+            Vers = 1000m,
+            Rest = 785m
+        };
+        var sampleLines = new List<SaleLine>
+        {
+            new() { Nbr = 1, Idref = "0001", Nomp = "Article Test A", Pv = 500m, Qv = 3, Mont = 1500m }
+        };
+
+        var previewCount = 0;
+        using (var frBmp = PrintService.RenderSalePreviewBitmap(sampleSale, sampleLines, new PrintOptions { PaperSize = "A4", ArabicMode = false }))
+        {
+            if (frBmp.Width < 500 || frBmp.Height < 500) throw new InvalidOperationException("FR preview bitmap invalid.");
+            previewCount++;
+        }
+        using (var arBmp = PrintService.RenderSalePreviewBitmap(sampleSale, sampleLines, new PrintOptions { PaperSize = "A5", ArabicMode = true }))
+        {
+            if (arBmp.Width < 500 || arBmp.Height < 500) throw new InvalidOperationException("AR preview bitmap invalid.");
+            previewCount++;
+        }
+        using (var posBmp = PrintService.RenderPosTicketBitmap(
+            new PosDocument { Ref = "0001/26", DateF = DateTime.Today, Tim = "12:00:00", Raison = "CLIENTCOMPTOIR", Mont = 1500m, Vers = 1500m },
+            [new PosLine { Nbr = 1, Nomp = "Article POS", Pv = 500m, Qv = 3, Mont = 1500m }]))
+        {
+            if (posBmp.Width < 200 || posBmp.Height < 200) throw new InvalidOperationException("POS ticket bitmap invalid.");
+            previewCount++;
+        }
+
+        Console.WriteLine($"LAYER5_VERIFY_OK: TableCRUD=OK, LoyaltyCard=OK, Tickets={ticketCount}, Previews={previewCount}");
         return 0;
     }
 

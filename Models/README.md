@@ -23,3 +23,4 @@ POCO data models mapped directly to SQL Server tables in database `gstock`:
 - `CashEntry.cs`: Cash register movements (`caisse`).
 - `ExpenseEntry.cs`: Variable expenses (`frais`) and fixed overhead charges (`recup`).
 - `FinancialSummary.cs`: Aggregated financial KPIs, product statistics, and credit overview rows.
+- `TableEntry.cs`: POS table assignments (`tabl`) and customer loyalty cards (`cartf`).
