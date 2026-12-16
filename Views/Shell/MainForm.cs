@@ -1,11 +1,18 @@
+using System.Drawing;
 using System.Windows.Forms;
 using GStockSW4.Controls;
 using GStockSW4.Services;
+using GStockSW4.Views.Forms;
+using GStockSW4.Views.Pages;
 
 namespace GStockSW4.Views.Shell;
 
 public partial class MainForm : Form
 {
+    public static bool IsHeadlessTestMode { get; set; }
+
+    private PageHome? _pageHome;
+
     public MainForm()
     {
         InitializeComponent();
@@ -14,35 +21,38 @@ public partial class MainForm : Form
 
     private void InitializeHostedPages()
     {
-        RegisterHostedPage("Accueil", "Accueil", new GStockSW4.Views.Pages.PageAccueil());
-        RegisterHostedPage("AjouteruneCommande", "AF", new GStockSW4.Views.Pages.PageAjouterCommande());
-        RegisterHostedPage("Ajouterunproduit", "AP", new GStockSW4.Views.Pages.PageAjouterProduit());
-        RegisterHostedPage("ModifieruneCommande", "MF", new GStockSW4.Views.Pages.PageModifierCommande());
-        RegisterHostedPage("ModifierunProduit", "MP", new GStockSW4.Views.Pages.PageModifierProduit());
-        RegisterHostedPage("inventaire", "Inv", new GStockSW4.Views.Pages.PageInventaire());
-        RegisterHostedPage("AdvOfficePage4", "PC", new GStockSW4.Views.Pages.PagePrixCasse());
-        RegisterHostedPage("Achat", "AA", new GStockSW4.Views.Pages.PageAchat());
-        RegisterHostedPage("Modifierachat", "MA", new GStockSW4.Views.Pages.PageModifierAchat());
-        RegisterHostedPage("camionges", "Cha", new GStockSW4.Views.Pages.PageCamionChargement());
-        RegisterHostedPage("AdvOfficePage5", "Ret", new GStockSW4.Views.Pages.PageCamionRetour());
-        RegisterHostedPage("AdvOfficePage9", "AD", new GStockSW4.Views.Pages.PageAdministration());
-        RegisterHostedPage("AdvOfficePage11", "V", new GStockSW4.Views.Pages.PageVenteAccueil());
-        RegisterHostedPage("AdvOfficePage12", "P", new GStockSW4.Views.Pages.PageProduitAccueil());
-        RegisterHostedPage("AdvOfficePage13", "A", new GStockSW4.Views.Pages.PageAchatAccueil());
-        RegisterHostedPage("AdvOfficePage14", "GC", new GStockSW4.Views.Pages.PageCamionAccueil());
-        RegisterHostedPage("AdvOfficePage15", "MChar", new GStockSW4.Views.Pages.PageModifierChargement());
-        RegisterHostedPage("AdvOfficePage16", "S", new GStockSW4.Views.Pages.PageStatistiquesAccueil());
-        RegisterHostedPage("AdvOfficePage17", "RP", new GStockSW4.Views.Pages.PageRecup());
-        RegisterHostedPage("AdvOfficePage18", "SP", new GStockSW4.Views.Pages.PageStatsProduits());
-        RegisterHostedPage("AdvOfficePage19", "CS", new GStockSW4.Views.Pages.PageStatsClients());
-        RegisterHostedPage("AdvOfficePage20", "ST", new GStockSW4.Views.Pages.PageStockDetails());
-        RegisterHostedPage("AdvOfficePage21", "MG", new GStockSW4.Views.Pages.PageMagasin());
-        RegisterHostedPage("AdvOfficePage22", "DP", new GStockSW4.Views.Pages.PageDepenses());
-        RegisterHostedPage("AdvOfficePage23", "PR", new GStockSW4.Views.Pages.PageFournisseurs());
-        RegisterHostedPage("Home", "Home", new GStockSW4.Views.Pages.PageHome());
-        RegisterHostedPage("AdvOfficePage24", "LOG", new GStockSW4.Views.Pages.PageLogs());
-        AdvOfficePager2.SelectPage("Home");
+        _pageHome = new PageHome();
+
+        RegisterHostedPage("Accueil", "Accueil", new PageAccueil());
+        RegisterHostedPage("AjouteruneCommande", "AF", new PageAjouterCommande());
+        RegisterHostedPage("Ajouterunproduit", "AP", new PageAjouterProduit());
+        RegisterHostedPage("ModifieruneCommande", "MF", new PageModifierCommande());
+        RegisterHostedPage("ModifierunProduit", "MP", new PageModifierProduit());
+        RegisterHostedPage("inventaire", "Inv", new PageInventaire());
+        RegisterHostedPage("AdvOfficePage4", "PC", new PagePrixCasse());
+        RegisterHostedPage("Achat", "AA", new PageAchat());
+        RegisterHostedPage("Modifierachat", "MA", new PageModifierAchat());
+        RegisterHostedPage("camionges", "Cha", new PageCamionChargement());
+        RegisterHostedPage("AdvOfficePage5", "Ret", new PageCamionRetour());
+        RegisterHostedPage("AdvOfficePage9", "AD", new PageAdministration());
+        RegisterHostedPage("AdvOfficePage11", "V", new PageVenteAccueil());
+        RegisterHostedPage("AdvOfficePage12", "P", new PageProduitAccueil());
+        RegisterHostedPage("AdvOfficePage13", "A", new PageAchatAccueil());
+        RegisterHostedPage("AdvOfficePage14", "GC", new PageCamionAccueil());
+        RegisterHostedPage("AdvOfficePage15", "MChar", new PageModifierChargement());
+        RegisterHostedPage("AdvOfficePage16", "S", new PageStatistiquesAccueil());
+        RegisterHostedPage("AdvOfficePage17", "RP", new PageRecup());
+        RegisterHostedPage("AdvOfficePage18", "SP", new PageStatsProduits());
+        RegisterHostedPage("AdvOfficePage19", "CS", new PageStatsClients());
+        RegisterHostedPage("AdvOfficePage20", "ST", new PageStockDetails());
+        RegisterHostedPage("AdvOfficePage21", "MG", new PageMagasin());
+        RegisterHostedPage("AdvOfficePage22", "DP", new PageDepenses());
+        RegisterHostedPage("AdvOfficePage23", "PR", new PageFournisseurs());
+        RegisterHostedPage("Home", "Home", _pageHome);
+        RegisterHostedPage("AdvOfficePage24", "LOG", new PageLogs());
+
         NavigationService.Instance.RegisterPageSwitcher(key => AdvOfficePager2.SelectPage(key));
+
         this.KeyPreview = true;
         this.KeyDown += (_, e) =>
         {
@@ -51,13 +61,29 @@ public partial class MainForm : Form
                 OpenScreenExplorer();
             }
         };
-        
-        // Populate clean status labels in Panel6 and wire F12 screen explorer shortcut button
-        Label8.Text = "Admin";
-        Label10.Text = "Administrateur";
-        Label66.Text = "SQL: gstock";
-        Label67.Text = "Connecté";
+
+        this.FormClosing += (_, e) =>
+        {
+            if (!IsHeadlessTestMode && e.CloseReason == CloseReason.UserClosing)
+            {
+                if (LoginForm.ShowExitConfirmation(this) != DialogResult.Yes)
+                {
+                    e.Cancel = true;
+                }
+            }
+        };
+
+        // Populate status labels in Panel6 and wire logout & F12 screen explorer shortcut
+        Label8.Text = "Non connecté";
+        Label10.Text = "-";
+        Label66.Text = $"SQL: {SessionService.Instance.ServerName}";
+        Label67.Text = "Hors ligne";
         AdvShapeButton73.Click += (_, _) => NavigationService.Instance.ShowModalForm("PosCounterForm", this, false);
+        AdvMetroButton16.Click += async (_, _) =>
+        {
+            await SessionService.Instance.SignOutAsync();
+            AdvOfficePager2.SelectPage("Accueil");
+        };
 
         var btnExplorer = new Button
         {
@@ -77,6 +103,12 @@ public partial class MainForm : Form
         // Sync Ribbon tab click with matching landing page
         ctrl_Menu.SelectedIndexChanged += (_, _) =>
         {
+            if (!IsHeadlessTestMode && !SessionService.Instance.IsAuthenticated)
+            {
+                AdvOfficePager2.SelectPage("Accueil");
+                return;
+            }
+
             var tabKey = ctrl_Menu.SelectedPage?.PageKey ?? string.Empty;
             var target = tabKey switch
             {
@@ -94,7 +126,7 @@ public partial class MainForm : Form
             AdvOfficePager2.SelectPage(target);
         };
 
-        // Ribbon button wiring (UI navigation ready; backend actions to be added later)
+        // Ribbon button wiring
         AdvShapeButton1.Click += (_, _) => AdvOfficePager2.SelectPage("Home");
         AdvShapeButton22.Click += (_, _) => AdvOfficePager2.SelectPage("AdvOfficePage11");
         AdvShapeButton23.Click += (_, _) => AdvOfficePager2.SelectPage("AdvOfficePage13");
@@ -146,7 +178,55 @@ public partial class MainForm : Form
         AdvShapeButton35.Click += (_, _) => NavigationService.Instance.ShowModalForm("LoginForm", this, true);
         AdvShapeButton20.Click += (_, _) => AdvOfficePager2.SelectPage("AdvOfficePage24");
         AdvShapeButton21.Click += (_, _) => NavigationService.Instance.ShowModalForm("SettingsForm", this, true);
-    
+
+        SessionService.Instance.SessionChanged += (_, _) => ApplySessionState();
+
+        if (IsHeadlessTestMode)
+        {
+            AdvOfficePager2.SelectPage("Home");
+        }
+        else
+        {
+            AdvOfficePager2.SelectPage("Accueil");
+            ApplySessionState();
+        }
+    }
+
+    private void ApplySessionState()
+    {
+        if (InvokeRequired)
+        {
+            BeginInvoke(ApplySessionState);
+            return;
+        }
+
+        var session = SessionService.Instance;
+        Label66.Text = $"SQL: {session.ServerName}";
+        Label67.Text = session.IsConnected ? "Connecté" : "Hors ligne";
+
+        if (session.IsAuthenticated && session.CurrentUser != null)
+        {
+            Label8.Text = session.CurrentUser.Nom;
+            Label10.Text = session.CurrentUser.Typ;
+            ctrl_Menu.Enabled = true;
+            AdvShapeButton73.Enabled = true;
+            AdvOfficePage10.Enabled = session.IsAdmin;
+            if (!string.IsNullOrWhiteSpace(session.Company?.Nom))
+            {
+                Text = $"Gestion de stock - {session.Company.Nom}";
+            }
+        }
+        else
+        {
+            Label8.Text = "Non connecté";
+            Label10.Text = "-";
+            ctrl_Menu.Enabled = IsHeadlessTestMode;
+            AdvShapeButton73.Enabled = IsHeadlessTestMode;
+            if (!IsHeadlessTestMode)
+            {
+                AdvOfficePager2.SelectPage("Accueil");
+            }
+        }
     }
 
     public void SelectRibbonAndPage(int ribbonIndex, string pageKey)
@@ -174,5 +254,4 @@ public partial class MainForm : Form
         pg.Controls.Add(content);
         AdvOfficePager2.AddPage(pg);
     }
-    
 }

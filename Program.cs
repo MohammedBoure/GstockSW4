@@ -2,6 +2,7 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Windows.Forms;
+using GStockSW4.Data;
 using GStockSW4.Services;
 using GStockSW4.Views.Forms;
 using GStockSW4.Views.Shell;
@@ -16,8 +17,14 @@ internal static class Program
         ApplicationConfiguration.Initialize();
         RegisterAllForms();
 
+        if (args.Any(a => string.Equals(a, "--verify-layer1", StringComparison.OrdinalIgnoreCase)))
+        {
+            return VerifyLayer1Async().GetAwaiter().GetResult();
+        }
+
         if (args.Any(a => string.Equals(a, "--verify-ui", StringComparison.OrdinalIgnoreCase)))
         {
+            MainForm.IsHeadlessTestMode = true;
             int verifiedForms = 0;
             using (var main = new MainForm())
             {
@@ -91,6 +98,7 @@ internal static class Program
         int capIdx = Array.FindIndex(args, a => string.Equals(a, "--capture-screens", StringComparison.OrdinalIgnoreCase));
         if (capIdx >= 0 && capIdx + 1 < args.Length)
         {
+            MainForm.IsHeadlessTestMode = true;
             CaptureScreens(args[capIdx + 1]);
             return 0;
         }
@@ -172,6 +180,57 @@ internal static class Program
         SaveForm(new PosCounterForm(), "06_PosCounterForm.png");
         SaveForm(new ProductListForm(), "07_ProductListForm.png");
         Console.WriteLine("CAPTURE_OK");
+    }
+
+    private static async Task<int> VerifyLayer1Async()
+    {
+        var (ok, msg) = await SqlConnectionFactory.TestConnectionAsync();
+        if (!ok) throw new InvalidOperationException($"SQL test failed: {msg}");
+
+        var accountRepo = new AccountRepository();
+        var admin = await accountRepo.AuthenticateAsync("ADMIN", string.Empty)
+            ?? throw new InvalidOperationException("Default ADMIN account not found.");
+        if (!admin.IsAdmin) throw new InvalidOperationException("ADMIN account missing ADMIN role.");
+
+        const string tempName = "__TEST_LAYER1__";
+        if (await accountRepo.UsernameExistsAsync(tempName))
+        {
+            var existing = await accountRepo.AuthenticateAsync(tempName, "1234")
+                ?? await accountRepo.AuthenticateAsync(tempName, "5678");
+            if (existing != null) await accountRepo.DeleteUserAsync(existing.ID);
+        }
+
+        int newId = await accountRepo.AddUserAsync(tempName, "USER", "1234");
+        var tempAuth = await accountRepo.AuthenticateAsync(tempName, "1234")
+            ?? throw new InvalidOperationException("Temp user auth failed.");
+        if (!await accountRepo.UpdateUserAsync(newId, tempName, "ADMIN", "5678"))
+            throw new InvalidOperationException("Temp user update failed.");
+        var tempUpdated = await accountRepo.AuthenticateAsync(tempName, "5678")
+            ?? throw new InvalidOperationException("Updated temp user auth failed.");
+        if (!tempUpdated.IsAdmin) throw new InvalidOperationException("Updated temp user role mismatch.");
+        if (!await accountRepo.DeleteUserAsync(newId))
+            throw new InvalidOperationException("Temp user delete failed.");
+
+        var companyRepo = new CompanyRepository();
+        var company = await companyRepo.GetCompanyAsync()
+            ?? throw new InvalidOperationException("Company row missing.");
+
+        var settingsRepo = new SettingsRepository();
+        var settings = await settingsRepo.GetSettingsAsync()
+            ?? throw new InvalidOperationException("Settings row missing.");
+
+        var logRepo = new LogRepository();
+        int logId = await logRepo.WriteLogAsync("ADMIN", "Verification Layer 1", "TEST", "L1");
+        var logs = await logRepo.GetLogsAsync("Verification Layer 1", 10);
+        if (!logs.Any(l => l.Idd == logId))
+            throw new InvalidOperationException("Log write/read failed.");
+        await logRepo.DeleteLogAsync(logId);
+
+        var dashRepo = new DashboardRepository();
+        var metrics = await dashRepo.GetMetricsAsync();
+
+        Console.WriteLine($"LAYER1_VERIFY_OK: Company={company.Nom}, TVA={settings.Tva}, Clients={metrics.ClientCount}, Products={metrics.ProductCount}");
+        return 0;
     }
 
     private static void RegisterAllForms()
