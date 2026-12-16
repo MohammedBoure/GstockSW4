@@ -19,3 +19,7 @@ POCO data models mapped directly to SQL Server tables in database `gstock`:
 - `PosDocument.cs`: POS counter receipt (`bon*`), lines (`comptoir*`), held slips (`attent`), and favorites (`TFav`).
 - `PromoCasseEntry.cs`: Defective/promotional stock adjustments (`procas`).
 - `ProductHistory.cs`: Purchase price change log (`prodhis`) and product creation/edit audit (`hisprod`).
+- `TruckLoading.cs`: Truck loading (`facturec`, `charge`), sold (`tvent`), return (`retour`), and route expenses (`camser`).
+- `CashEntry.cs`: Cash register movements (`caisse`).
+- `ExpenseEntry.cs`: Variable expenses (`frais`) and fixed overhead charges (`recup`).
+- `FinancialSummary.cs`: Aggregated financial KPIs, product statistics, and credit overview rows.

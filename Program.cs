@@ -34,6 +34,11 @@ internal static class Program
             return VerifyLayer3Async().GetAwaiter().GetResult();
         }
 
+        if (args.Any(a => string.Equals(a, "--verify-layer4", StringComparison.OrdinalIgnoreCase)))
+        {
+            return VerifyLayer4Async().GetAwaiter().GetResult();
+        }
+
         if (args.Any(a => string.Equals(a, "--verify-ui", StringComparison.OrdinalIgnoreCase)))
         {
             MainForm.IsHeadlessTestMode = true;
@@ -575,6 +580,153 @@ internal static class Program
         }
 
         Console.WriteLine($"LAYER3_VERIFY_OK: Purchase={purchaseDoc.Ref}(SupBal={supBal1.Credit:0.00}), Sale={saleDoc.Ref}(CliBal={cBal2.Credit:0.00}), POS={posDoc.Ref}, CasseLos={insertedProcas.Los:0.00}");
+        return 0;
+    }
+
+    private static async Task<int> VerifyLayer4Async()
+    {
+        var prodRepo = new ProductRepository();
+        var truckRepo = new TruckRepository();
+        var loadRepo = new TruckLoadingRepository();
+        var cashRepo = new CashRegisterRepository();
+        var expRepo = new ExpenseRepository();
+        var statsRepo = new StatisticsRepository();
+
+        const string tempProdRef = "__PROD_L4__";
+        const string tempTruckCode = "9971";
+
+        dynamic origIdnum;
+        await using (var conn = SqlConnectionFactory.CreateConnection())
+        {
+            await DocumentNumberService.EnsureRowExistsAsync(conn);
+            origIdnum = await conn.QueryFirstAsync("SELECT TOP 1 * FROM idnum;");
+        }
+
+        await prodRepo.DeleteAsync(tempProdRef, "ADMIN");
+        await truckRepo.DeleteAsync(tempTruckCode, "ADMIN");
+
+        await prodRepo.AddAsync(new Product
+        {
+            Idref = tempProdRef,
+            Desi = "TEST LAYER 4 ITEM",
+            Pa = 100m,
+            Pu = 150m,
+            Pch = 180m,
+            Qt = 30,
+            U = 0,
+            Qu = 1
+        }, "ADMIN");
+        await truckRepo.AddAsync(new Truck { Idca = tempTruckCode, Driver = "CHAUFFEUR L4", Seller = "VENDEUR L4", Matricule = "9971-118-18" }, "ADMIN");
+
+        // 1. Truck Loading (-10 => Qt=20)
+        var loadDoc = await loadRepo.CreateLoadingAsync(new TruckLoadingDocument
+        {
+            DateFc = DateTime.Today,
+            Idca = tempTruckCode,
+            Driver = "CHAUFFEUR L4",
+            Seller = "VENDEUR L4",
+            Typ = "bon"
+        }, [
+            new TruckChargeLine
+            {
+                Idref = tempProdRef,
+                Nompc = "TEST LAYER 4 ITEM",
+                Pc = 180m,
+                Pa = 100m,
+                Qc = 10,
+                Uc = 0
+            }
+        ], "ADMIN");
+
+        var pAfterLoad = await prodRepo.GetByRefAsync(tempProdRef) ?? throw new InvalidOperationException("Missing temp prod.");
+        if (pAfterLoad.Qt != 20)
+            throw new InvalidOperationException($"Truck load stock mismatch: Qt={pAfterLoad.Qt}");
+
+        // 2. Truck Return: 3 unsold returned (+3 => Qt=23), 7 sold (1260), gaz=60 => Net=1200, vers=700 => Credit=500
+        await loadRepo.CompleteReturnAsync(
+            loadDoc.NmrFc,
+            [new TruckSoldLine { Idref = tempProdRef, Nompt = "TEST LAYER 4 ITEM", Pt = 180m, Pa = 100m, Qt = 7, Ut = 0 }],
+            [new TruckReturnLine { Idref = tempProdRef, Nompr = "TEST LAYER 4 ITEM", Pr = 180m, Pa = 100m, Qr = 3, Ur = 0 }],
+            new TruckExpense { Gaz = 60m, Tex = "Test route" },
+            700m,
+            "ADMIN");
+
+        var pAfterReturn = await prodRepo.GetByRefAsync(tempProdRef) ?? throw new InvalidOperationException("Missing temp prod.");
+        if (pAfterReturn.Qt != 23)
+            throw new InvalidOperationException($"Truck return stock mismatch: Qt={pAfterReturn.Qt}");
+
+        var truckBal = await truckRepo.GetBalanceSummaryAsync(tempTruckCode);
+        if (truckBal.Credit != 500m)
+            throw new InvalidOperationException($"Truck credit mismatch after return: {truckBal.Credit}");
+
+        await using (var conn = SqlConnectionFactory.CreateConnection())
+        {
+            var vRecFc = await conn.ExecuteScalarAsync<int>("SELECT COUNT(1) FROM V_RecFC_Cal WHERE date_fr = @d;", new { d = DateTime.Today });
+            var vCamSer = await conn.ExecuteScalarAsync<int>("SELECT COUNT(1) FROM V_RecCamSer_Cal WHERE dat = @d;", new { d = DateTime.Today });
+            if (vRecFc == 0 || vCamSer == 0)
+                throw new InvalidOperationException($"Truck SQL Views failed: V_RecFC_Cal={vRecFc}, V_RecCamSer_Cal={vCamSer}");
+        }
+
+        // 3. Cash & Expenses + Statistics Aggregation
+        var cashId = await cashRepo.AddEntryAsync(new CashEntry
+        {
+            Nm = "ADMIN",
+            Typ = "Apport",
+            Mon = 250m,
+            Tex = "Test Cash L4",
+            Dat = DateTime.Today
+        }, "ADMIN");
+        var fraisId = await expRepo.AddExpenseAsync(new ExpenseEntry
+        {
+            Desi = "Test Frais L4",
+            Qte = 2,
+            Prix = 40m,
+            Dat = DateTime.Today
+        }, "ADMIN");
+        var recupId = await expRepo.AddFixedExpenseAsync(new FixedExpenseEntry
+        {
+            Desi = "Test Recup L4",
+            Typ = "Loyer",
+            Mon = 120m,
+            Pernom = "Mensuel"
+        }, "ADMIN");
+
+        var summary = await statsRepo.GetFinancialSummaryAsync(DateTime.Today, DateTime.Today);
+        if (summary.VenteCamion < 1260m || summary.FraisDepenses < 140m || summary.ChargesFixe < 120m)
+            throw new InvalidOperationException($"Financial summary mismatch: Camion={summary.VenteCamion}, Frais={summary.FraisDepenses}, Recup={summary.ChargesFixe}");
+
+        // 4. Reverse & Clean Up
+        await cashRepo.DeleteEntryAsync(cashId, "ADMIN");
+        await expRepo.DeleteExpenseAsync(fraisId, "ADMIN");
+        await expRepo.DeleteFixedExpenseAsync(recupId, "ADMIN");
+        await loadRepo.DeleteLoadingAsync(loadDoc.NmrFc, "ADMIN");
+
+        var pRestored = await prodRepo.GetByRefAsync(tempProdRef) ?? throw new InvalidOperationException("Missing temp prod.");
+        var truckBal0 = await truckRepo.GetBalanceSummaryAsync(tempTruckCode);
+        if (pRestored.Qt != 30 || truckBal0.Credit != 0m)
+            throw new InvalidOperationException($"Truck delete restore mismatch: Qt={pRestored.Qt}, Credit={truckBal0.Credit}");
+
+        await prodRepo.DeleteAsync(tempProdRef, "ADMIN");
+        await truckRepo.DeleteAsync(tempTruckCode, "ADMIN");
+
+        await using (var conn = SqlConnectionFactory.CreateConnection())
+        {
+            await conn.ExecuteAsync("""
+                DELETE FROM log WHERE ref IN (@p, @t, @nfc, @cRef, @fRef, @rRef) OR client = @t;
+                UPDATE idnum SET idc = @idc;
+                """, new
+            {
+                p = tempProdRef,
+                t = tempTruckCode,
+                nfc = loadDoc.NmrFc,
+                cRef = $"CAISSE-{cashId}",
+                fRef = $"FRAIS-{fraisId}",
+                rRef = $"RECUP-{recupId}",
+                origIdnum.idc
+            });
+        }
+
+        Console.WriteLine($"LAYER4_VERIFY_OK: Load={loadDoc.Ref}(TruckCredit={truckBal.Credit:0.00}), VenteCamion={summary.VenteCamion:0.00}, Frais={summary.FraisDepenses:0.00}, ChargesFixe={summary.ChargesFixe:0.00}");
         return 0;
     }
 

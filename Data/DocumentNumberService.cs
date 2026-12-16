@@ -157,4 +157,37 @@ public static class DocumentNumberService
         var seq = (await conn.ExecuteScalarAsync<int?>($"SELECT TOP 1 ISNULL({col}, 0) + 1 FROM idnum;")) ?? 1;
         return $"{seq:D4}/{DateTime.Now:yy}";
     }
+
+    public static async Task<(int Seq, string Ref, string Nmr)> NextTruckLoadingNumberAsync(
+        SqlConnection conn, DbTransaction tx)
+    {
+        await EnsureRowExistsAsync(conn, tx);
+
+        const string sql = """
+            UPDATE idnum SET idc = ISNULL(idc, 0) + 1;
+            SELECT TOP 1 ISNULL(idc, 1) FROM idnum;
+            """;
+        var seq = await conn.ExecuteScalarAsync<int>(sql, transaction: tx);
+        var yy = DateTime.Now.ToString("yy");
+        var @ref = $"{seq:D4}/{yy}";
+        var nmr = $"FC-{@ref}";
+
+        while (await conn.ExecuteScalarAsync<int>(
+                   "SELECT COUNT(1) FROM facturec WHERE nmr_fc = @nmr;", new { nmr }, tx) > 0)
+        {
+            seq++;
+            @ref = $"{seq:D4}/{yy}";
+            nmr = $"FC-{@ref}";
+        }
+
+        return (seq, @ref, nmr);
+    }
+
+    public static async Task<string> PreviewNextTruckLoadingRefAsync()
+    {
+        await using var conn = SqlConnectionFactory.CreateConnection();
+        await EnsureRowExistsAsync(conn);
+        var seq = (await conn.ExecuteScalarAsync<int?>("SELECT TOP 1 ISNULL(idc, 0) + 1 FROM idnum;")) ?? 1;
+        return $"{seq:D4}/{DateTime.Now:yy}";
+    }
 }

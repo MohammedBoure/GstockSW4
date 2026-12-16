@@ -20,3 +20,7 @@ SQL Server repository layer using `Microsoft.Data.SqlClient` and `Dapper` agains
 - `PosRepository.cs`: POS counter receipts (`bon*`, `comptoir*`), favorites (`TFav`), and held tickets (`attent`).
 - `PromoCasseRepository.cs`: Damaged/promotional stock adjustments (`procas`).
 - `ProductHistoryRepository.cs`: Purchase price change log (`prodhis`/`VPHis`) and creation/modification audit (`hisprod`).
+- `TruckLoadingRepository.cs`: Truck loading (`facturec`, `charge`), route sales/returns (`tvent`, `retour`, `camser`), and ledger postings (`ccredit`, `caisse`).
+- `CashRegisterRepository.cs`: Cash register inflows/outflows (`caisse`).
+- `ExpenseRepository.cs`: Variable expenses (`frais`) and fixed overhead charges (`recup`).
+- `StatisticsRepository.cs`: Period revenue/profit/TVA/credit KPIs, product statistics, and consolidated credit overview queries.
