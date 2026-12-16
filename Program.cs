@@ -49,6 +49,11 @@ internal static class Program
             return VerifyLicenseAsync().GetAwaiter().GetResult();
         }
 
+        if (args.Any(a => string.Equals(a, "--verify-network", StringComparison.OrdinalIgnoreCase)))
+        {
+            return VerifyNetworkAsync().GetAwaiter().GetResult();
+        }
+
         if (args.Any(a => string.Equals(a, "--verify-ui", StringComparison.OrdinalIgnoreCase)))
         {
             MainForm.IsHeadlessTestMode = true;
@@ -118,6 +123,7 @@ internal static class Program
             using (var f = new GStockSW4.Views.Dialogs.QuestionMessageForm()) { verifiedForms++; }
             using (var f = new GStockSW4.Views.Dialogs.SplashScreenForm()) { verifiedForms++; }
             using (var f = new GStockSW4.Views.Dialogs.SuccessMessageForm()) { verifiedForms++; }
+            using (var f = new GStockSW4.Views.Dialogs.NetworkConfigForm()) { verifiedForms++; }
             Console.WriteLine($"UI_VERIFY_OK: MainForm + 27 Pages + {verifiedForms - 1} Forms/Dialogs instantiated.");
             return 0;
         }
@@ -128,6 +134,11 @@ internal static class Program
             MainForm.IsHeadlessTestMode = true;
             CaptureScreens(args[capIdx + 1]);
             return 0;
+        }
+
+        using (var splash = new GStockSW4.Views.Dialogs.SplashScreenForm())
+        {
+            splash.ShowDialog();
         }
 
         Application.Run(new MainForm());
@@ -892,6 +903,69 @@ internal static class Program
         return 0;
     }
 
+    private static async Task<int> VerifyNetworkAsync()
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), $"gstock_net_verify_{Guid.NewGuid():N}.json");
+        try
+        {
+            // 1. NetworkConfig JSON + DPAPI LocalMachine secret roundtrip
+            var sampleSecret = "VerifyNet_" + Guid.NewGuid().ToString("N")[..10];
+            var cfg = new NetworkConfig
+            {
+                Role = NetworkRole.Client,
+                ServerName = "192.168.1.50,1433",
+                DatabaseName = "gstock",
+                UseSqlAuth = true,
+                SqlUser = "gstock_lan",
+                DiscoveryPort = 45899,
+                ConnectTimeoutSeconds = 6
+            };
+            cfg.SetSqlPassword(sampleSecret);
+            DatabaseSettings.SaveConfig(cfg, tempFile);
+
+            var loaded = DatabaseSettings.LoadConfig(tempFile);
+            if (loaded.Role != NetworkRole.Client ||
+                loaded.ServerName != "192.168.1.50,1433" ||
+                loaded.GetSqlPassword() != sampleSecret)
+            {
+                throw new InvalidOperationException("NetworkConfig / DPAPI round-trip mismatch.");
+            }
+
+            var connStr = DatabaseSettings.BuildConnectionString(loaded);
+            if (!connStr.Contains("Multiple Active Result Sets=True", StringComparison.OrdinalIgnoreCase) &&
+                !connStr.Contains("MultipleActiveResultSets=True", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Connection string missing MARS=True.");
+
+            // 2. UDP LAN discovery loopback test on ephemeral test port 45899
+            using var beacon = new LanDiscoveryService();
+            beacon.StartServerBeacon(new NetworkConfig
+            {
+                Role = NetworkRole.Server,
+                ServerName = @".\SQLEXPRESS",
+                DiscoveryPort = 45899
+            });
+            await Task.Delay(150);
+            var discovered = await LanDiscoveryService.DiscoverServersAsync(45899, timeoutMs: 900);
+            beacon.StopServerBeacon();
+
+            if (!discovered.Any(d => string.Equals(d.HostName, Environment.MachineName, StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException("UDP LAN beacon discovery loopback did not respond.");
+
+            // 3. Real local SQL Server connection test
+            var activeCfg = DatabaseSettings.LoadConfig();
+            var (sqlOk, sqlMsg) = await SqlConnectionFactory.TestConnectionAsync(activeCfg);
+            if (!sqlOk)
+                throw new InvalidOperationException($"SQL test failed: {sqlMsg}");
+
+            Console.WriteLine($"NETWORK_VERIFY_OK: DPAPI=OK, BeaconLoopback=OK ({discovered.Count} hit), SqlActive={activeCfg.ServerName}");
+            return 0;
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+    }
+
     private static void RegisterAllForms()
     {
         var nav = NavigationService.Instance;
@@ -957,5 +1031,6 @@ internal static class Program
         nav.RegisterFormFactory("SplashScreenForm", () => new GStockSW4.Views.Dialogs.SplashScreenForm());
         nav.RegisterFormFactory("SuccessMessageForm", () => new GStockSW4.Views.Dialogs.SuccessMessageForm());
         nav.RegisterFormFactory("ActivationForm", () => new GStockSW4.Views.Dialogs.ActivationForm());
+        nav.RegisterFormFactory("NetworkConfigForm", () => new GStockSW4.Views.Dialogs.NetworkConfigForm());
     }
 }

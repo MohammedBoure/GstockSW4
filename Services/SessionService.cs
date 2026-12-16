@@ -4,7 +4,8 @@ using GStockSW4.Models;
 namespace GStockSW4.Services;
 
 /// <summary>
-/// Centralized application session state (database connection, active user, company info, and settings).
+/// Centralized application session state (database connection, LAN network mode,
+/// active user, company info, and settings).
 /// </summary>
 public sealed class SessionService
 {
@@ -17,7 +18,8 @@ public sealed class SessionService
     public Account? CurrentUser { get; private set; }
     public CompanyInfo? Company { get; private set; }
     public AppSettings? Settings { get; private set; }
-    public string ServerName { get; private set; } = DatabaseSettings.GetSavedServerName();
+    public NetworkConfig CurrentNetworkConfig { get; private set; } = DatabaseSettings.LoadConfig();
+    public string ServerName => CurrentNetworkConfig.ServerName;
     public bool IsConnected { get; private set; }
     public string ConnectionError { get; private set; } = string.Empty;
 
@@ -28,25 +30,44 @@ public sealed class SessionService
 
     public async Task<bool> InitializeAsync(string? serverOverride = null)
     {
+        var cfg = DatabaseSettings.LoadConfig();
         if (!string.IsNullOrWhiteSpace(serverOverride))
-            ServerName = serverOverride.Trim();
-        else
-            ServerName = DatabaseSettings.GetSavedServerName();
+        {
+            cfg.ServerName = serverOverride.Trim();
+            if (!DatabaseSettings.IsLocalServerName(cfg.ServerName))
+                cfg.Role = NetworkRole.Client;
+        }
+        return await InitializeAsync(cfg, saveOnSuccess: !string.IsNullOrWhiteSpace(serverOverride));
+    }
 
-        var (ok, msg) = await SqlConnectionFactory.TestConnectionAsync(serverOverride);
+    public async Task<bool> InitializeAsync(NetworkConfig config, bool saveOnSuccess = true)
+    {
+        CurrentNetworkConfig = config.Clone();
+        var (ok, msg) = await SqlConnectionFactory.TestConnectionAsync(CurrentNetworkConfig);
         IsConnected = ok;
         ConnectionError = ok ? string.Empty : msg;
 
         if (ok)
         {
-            if (!string.IsNullOrWhiteSpace(serverOverride))
-                DatabaseSettings.SaveServerName(ServerName);
+            if (saveOnSuccess)
+                DatabaseSettings.SaveConfig(CurrentNetworkConfig);
 
             await ReloadCompanyAsync();
             await ReloadSettingsAsync();
         }
 
         SessionChanged?.Invoke(this, EventArgs.Empty);
+        return ok;
+    }
+
+    public async Task<bool> CheckHealthAsync()
+    {
+        var (ok, msg) = await SqlConnectionFactory.TestConnectionAsync(CurrentNetworkConfig);
+        bool changed = ok != IsConnected;
+        IsConnected = ok;
+        ConnectionError = ok ? string.Empty : msg;
+        if (changed)
+            SessionChanged?.Invoke(this, EventArgs.Empty);
         return ok;
     }
 

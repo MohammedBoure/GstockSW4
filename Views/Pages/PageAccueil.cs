@@ -1,7 +1,9 @@
+using System.Drawing;
 using System.Windows.Forms;
 using GStockSW4.Controls;
 using GStockSW4.Data;
 using GStockSW4.Services;
+using GStockSW4.Views.Dialogs;
 
 namespace GStockSW4.Views.Pages;
 
@@ -63,6 +65,28 @@ public partial class PageAccueil : UserControl
                 await TryConnectServerAsync();
             }
         };
+
+        // Add LAN Network configuration shortcut button inside Panel125 without editing Designer.cs
+        var btnLanConfig = new Button
+        {
+            Text = "Réseau LAN / Recherche Serveur...",
+            Font = UiFontStore.GetFont("Segoe UI", 8.5f, FontStyle.Bold),
+            ForeColor = Color.White,
+            BackColor = Color.FromArgb(30, 92, 148),
+            FlatStyle = FlatStyle.Flat,
+            Size = new Size(230, 30),
+            Location = new Point(AdvGlowButton25.Left, AdvGlowButton25.Bottom + 8),
+            Cursor = Cursors.Hand
+        };
+        btnLanConfig.FlatAppearance.BorderSize = 0;
+        btnLanConfig.Click += async (_, _) =>
+        {
+            using var dlg = new NetworkConfigForm();
+            if (dlg.ShowDialog(FindForm()) == DialogResult.OK)
+                await InitializeLoginStateAsync();
+        };
+        Panel125.Controls.Add(btnLanConfig);
+        btnLanConfig.BringToFront();
     }
 
     public async Task InitializeLoginStateAsync()

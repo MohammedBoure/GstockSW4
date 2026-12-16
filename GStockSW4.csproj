@@ -9,10 +9,15 @@
     <ApplicationHighDpiMode>SystemAware</ApplicationHighDpiMode>
     <RootNamespace>GStockSW4</RootNamespace>
     <AssemblyName>GStockSW4</AssemblyName>
+    <ApplicationIcon>Assets\gstock.ico</ApplicationIcon>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Installer\**;dist\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
     <Content Include="Assets\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="SQL\*.sql">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>

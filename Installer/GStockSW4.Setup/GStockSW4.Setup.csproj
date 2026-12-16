@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationHighDpiMode>SystemAware</ApplicationHighDpiMode>
+    <RootNamespace>GStockSW4.Setup</RootNamespace>
+    <AssemblyName>GStockSW4_Setup</AssemblyName>
+    <ApplicationIcon>..\..\Assets\gstock.ico</ApplicationIcon>
+    <Version>4.0.0</Version>
+    <Product>GStockSW4</Product>
+    <Company>codded</Company>
+    <Description>Installateur intelligent GStockSW4 (Serveur, Client Réseau LAN, Mise à jour)</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\Assets\gstock.ico">
+      <LogicalName>GStockSW4.Setup.gstock.ico</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\Assets\Images\img_7ec419b61635.png">
+      <LogicalName>GStockSW4.Setup.logo.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\Assets\Images\img_f6ad84e3910b.png">
+      <LogicalName>GStockSW4.Setup.footer.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Embedded\payload.zip" Condition="Exists('Embedded\payload.zip')">
+      <LogicalName>GStockSW4.Setup.payload.zip</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
+  </ItemGroup>
+
+</Project>

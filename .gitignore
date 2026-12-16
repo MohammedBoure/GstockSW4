@@ -4,3 +4,8 @@ obj/
 *.user
 *.suo
 *.cache
+dist/
+Installer/.staging/
+Installer/GStockSW4.Setup/bin/
+Installer/GStockSW4.Setup/obj/
+Installer/GStockSW4.Setup/Embedded/payload.zip

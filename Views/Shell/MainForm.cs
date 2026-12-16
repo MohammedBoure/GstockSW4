@@ -14,10 +14,14 @@ public partial class MainForm : Form
     public static bool IsHeadlessTestMode { get; set; }
 
     private PageHome? _pageHome;
+    private readonly System.Windows.Forms.Timer _networkHealthTimer = new() { Interval = 30000 };
 
     public MainForm()
     {
         InitializeComponent();
+        var appIcon = UiImageStore.GetAppIcon();
+        if (appIcon != null)
+            Icon = appIcon;
         InitializeHostedPages();
     }
 
@@ -75,11 +79,18 @@ public partial class MainForm : Form
             }
         };
 
-        // Populate status labels in Panel6 and wire logout & F12 screen explorer shortcut
+        // Populate status labels in Panel6 and wire logout, network config & F12 screen explorer shortcut
         Label8.Text = "Non connecté";
         Label10.Text = "-";
-        Label66.Text = $"SQL: {SessionService.Instance.ServerName}";
+        Label66.Text = $"[{FormatRoleTag(SessionService.Instance.CurrentNetworkConfig.Role)}] SQL: {SessionService.Instance.ServerName}";
         Label67.Text = "Hors ligne";
+        Label66.Cursor = Cursors.Hand;
+        Label67.Cursor = Cursors.Hand;
+        var netTip = new ToolTip();
+        netTip.SetToolTip(Label66, "Cliquer pour configurer le mode Réseau (Serveur / Client LAN)");
+        netTip.SetToolTip(Label67, "Cliquer pour configurer le mode Réseau (Serveur / Client LAN)");
+        Label66.Click += (_, _) => OpenNetworkConfigDialog();
+        Label67.Click += (_, _) => OpenNetworkConfigDialog();
         AdvShapeButton73.Click += (_, _) => NavigationService.Instance.ShowModalForm("PosCounterForm", this, false);
         AdvMetroButton16.Click += async (_, _) =>
         {
@@ -188,10 +199,24 @@ public partial class MainForm : Form
         {
             if (!IsHeadlessTestMode)
             {
+                var netCfg = DatabaseSettings.LoadConfig();
+                if (netCfg.Role == NetworkRole.Server)
+                    LanDiscoveryService.Instance.StartServerBeacon(netCfg);
+
+                _networkHealthTimer.Tick += async (_, _) => await SessionService.Instance.CheckHealthAsync();
+                _networkHealthTimer.Start();
+
                 var st = await LicenseService.Instance.EvaluateAsync();
                 if (!st.IsUsable)
                     NavigationService.Instance.ShowModalForm("ActivationForm", this, true);
             }
+        };
+
+        FormClosed += (_, _) =>
+        {
+            _networkHealthTimer.Stop();
+            _networkHealthTimer.Dispose();
+            LanDiscoveryService.Instance.StopServerBeacon();
         };
 
         if (IsHeadlessTestMode)
@@ -214,8 +239,9 @@ public partial class MainForm : Form
         }
 
         var session = SessionService.Instance;
-        Label66.Text = $"SQL: {session.ServerName}";
+        Label66.Text = $"[{FormatRoleTag(session.CurrentNetworkConfig.Role)}] SQL: {session.ServerName}";
         Label67.Text = session.IsConnected ? "Connecté" : "Hors ligne";
+        Label67.ForeColor = session.IsConnected ? Color.FromArgb(20, 125, 68) : Color.FromArgb(190, 50, 40);
 
         if (session.IsAuthenticated && session.CurrentUser != null)
         {
@@ -272,6 +298,19 @@ public partial class MainForm : Form
             ctrl_Menu.SelectedIndex = ribbonIndex;
         AdvOfficePager2.SelectPage(pageKey);
     }
+
+    private void OpenNetworkConfigDialog()
+    {
+        if (IsHeadlessTestMode) return;
+        using var dlg = new NetworkConfigForm();
+        if (dlg.ShowDialog(this) == DialogResult.OK)
+        {
+            ApplySessionState();
+        }
+    }
+
+    private static string FormatRoleTag(NetworkRole role) =>
+        role == NetworkRole.Server ? "Serveur" : "Client";
 
     private void OpenScreenExplorer()
     {

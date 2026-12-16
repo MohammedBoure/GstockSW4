@@ -72,6 +72,40 @@ public static class UiImageStore
 {
     private static readonly ConcurrentDictionary<string, Image?> Cache = new(StringComparer.OrdinalIgnoreCase);
 
+    private static Icon? _cachedAppIcon;
+    private static bool _appIconTried;
+
+    /// <summary>
+    /// Loads the application icon from Assets/gstock.ico or the executable's embedded icon.
+    /// </summary>
+    public static Icon? GetAppIcon()
+    {
+        if (_appIconTried)
+            return _cachedAppIcon;
+        _appIconTried = true;
+
+        try
+        {
+            var icoPath = Path.Combine(AppContext.BaseDirectory, "Assets", "gstock.ico");
+            if (File.Exists(icoPath))
+            {
+                _cachedAppIcon = new Icon(icoPath);
+                return _cachedAppIcon;
+            }
+
+            if (!string.IsNullOrWhiteSpace(Environment.ProcessPath) && File.Exists(Environment.ProcessPath))
+            {
+                _cachedAppIcon = Icon.ExtractAssociatedIcon(Environment.ProcessPath);
+                return _cachedAppIcon;
+            }
+        }
+        catch
+        {
+            // Ignore icon load failure
+        }
+        return null;
+    }
+
     /// <summary>
     /// Loads an image relative to Assets/Images (or returns null if missing/invalid).
     /// </summary>
