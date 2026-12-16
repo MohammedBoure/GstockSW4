@@ -8,3 +8,6 @@ Application services and configuration for navigation, database settings, user s
 - `SessionService.cs`: Singleton session state managing SQL connectivity, authenticated `Account`, `CompanyInfo`, `AppSettings`, and audit log events.
 - `BarcodeRenderer.cs`: Pure GDI+ Code-39 barcode encoder and ticket bitmap generator (`4x2`, `5x3`, `5.8x4.3`).
 - `PrintService.cs`: PrintDocument & PrintPreviewDialog engine for sales/purchase invoices, POS thermal receipts, truck slips, catalogs, delivery bordereaux, and barcode tickets.
+- `HardwareIdService.cs`: Deterministic Windows hardware fingerprint generator (`XXXX-XXXX-XXXX-XXXX`).
+- `LicenseCrypto.cs`: Public-key-only ECDSA P-256 verification for `GS4-` activation keys.
+- `LicenseService.cs`: Singleton trial and activation state evaluator bound to `MainForm` and `ActivationForm`.

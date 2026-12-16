@@ -44,6 +44,11 @@ internal static class Program
             return VerifyLayer5Async().GetAwaiter().GetResult();
         }
 
+        if (args.Any(a => string.Equals(a, "--verify-license", StringComparison.OrdinalIgnoreCase)))
+        {
+            return VerifyLicenseAsync().GetAwaiter().GetResult();
+        }
+
         if (args.Any(a => string.Equals(a, "--verify-ui", StringComparison.OrdinalIgnoreCase)))
         {
             MainForm.IsHeadlessTestMode = true;
@@ -812,6 +817,81 @@ internal static class Program
         return 0;
     }
 
+    private static async Task<int> VerifyLicenseAsync()
+    {
+        var machineId = HardwareIdService.GetMachineId();
+        if (string.IsNullOrWhiteSpace(machineId) || machineId.Length != 19)
+            throw new InvalidOperationException($"Invalid hardware ID format: {machineId}");
+
+        var realPublicPem = LicenseCrypto.LoadPublicKeyPem();
+        if (string.IsNullOrWhiteSpace(realPublicPem) || !realPublicPem.Contains("PUBLIC KEY"))
+            throw new InvalidOperationException("Public key PEM failed to load.");
+
+        // Ephemeral ECDSA P-256 test vector
+        using var ecdsa = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+        var ephPub = ecdsa.ExportSubjectPublicKeyInfoPem();
+
+        string SignEphemeral(string mId, ushort stations, DateTime? exp)
+        {
+            var payload = new byte[7];
+            payload[0] = 0x01;
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(1, 2), stations);
+            uint expInt = exp.HasValue ? (uint)(exp.Value.Year * 10000 + exp.Value.Month * 100 + exp.Value.Day) : 0u;
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(3, 4), expInt);
+
+            var normBytes = System.Text.Encoding.UTF8.GetBytes(LicenseCrypto.NormalizeMachineId(mId));
+            var buf = new byte[normBytes.Length + payload.Length];
+            Buffer.BlockCopy(normBytes, 0, buf, 0, normBytes.Length);
+            Buffer.BlockCopy(payload, 0, buf, normBytes.Length, payload.Length);
+
+            var sig = ecdsa.SignData(buf, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+            var pkt = new byte[71];
+            Buffer.BlockCopy(payload, 0, pkt, 0, 7);
+            Buffer.BlockCopy(sig, 0, pkt, 7, 64);
+            return "GS4-" + Convert.ToBase64String(pkt).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        }
+
+        const string testMachine = "TEST-MACHINE-0001";
+        var validKey = SignEphemeral(testMachine, 3, null);
+        var c1 = LicenseCrypto.VerifyKey(testMachine, validKey, ephPub);
+        if (!c1.Valid || c1.Stations != 3 || c1.ExpiryDate != null)
+            throw new InvalidOperationException("License valid verification failed.");
+
+        var c2 = LicenseCrypto.VerifyKey("OTHER-MACHINE-9999", validKey, ephPub);
+        if (c2.Valid) throw new InvalidOperationException("Wrong machine should fail.");
+
+        var tampered = validKey[..^1] + (validKey[^1] == 'A' ? 'B' : 'A');
+        var c3 = LicenseCrypto.VerifyKey(testMachine, tampered, ephPub);
+        if (c3.Valid) throw new InvalidOperationException("Tampered signature should fail.");
+
+        var expiredKey = SignEphemeral(testMachine, 1, new DateTime(2020, 1, 1));
+        var c4 = LicenseCrypto.VerifyKey(testMachine, expiredKey, ephPub);
+        if (c4.Valid) throw new InvalidOperationException("Expired key should fail.");
+
+        // DB roundtrip test with cleanup
+        var repo = new LicenseRepository();
+        await repo.EnsureSchemaAsync();
+        var (trialDays, _) = await repo.GetOrInitTrialAsync(15);
+        if (trialDays <= 0) throw new InvalidOperationException("Trial initialization failed.");
+
+        var hadLicFile = File.Exists(LicenseRepository.LocalLicenseFilePath);
+        var prevLicContent = hadLicFile ? await File.ReadAllTextAsync(LicenseRepository.LocalLicenseFilePath) : null;
+
+        await repo.SaveActivationAsync("TEST-PC-LIC", validKey, 3);
+        var loaded = await repo.GetSavedActivationAsync("TEST-PC-LIC");
+        if (loaded == null || loaded.Value.ActivationCode != validKey || loaded.Value.Stations != 3)
+            throw new InvalidOperationException("Activation DB roundtrip failed.");
+
+        await repo.DeleteActivationForMachineAsync("TEST-PC-LIC");
+        if (hadLicFile && prevLicContent != null)
+            await File.WriteAllTextAsync(LicenseRepository.LocalLicenseFilePath, prevLicContent);
+        else if (!hadLicFile && File.Exists(LicenseRepository.LocalLicenseFilePath))
+            File.Delete(LicenseRepository.LocalLicenseFilePath);
+
+        Console.WriteLine($"LICENSE_VERIFY_OK: MachineId={machineId}, PublicKeyLoaded=True, CryptoChecks=4/4, DbRoundTrip=OK");
+        return 0;
+    }
+
     private static void RegisterAllForms()
     {
         var nav = NavigationService.Instance;
@@ -876,5 +956,6 @@ internal static class Program
         nav.RegisterFormFactory("QuestionMessageForm", () => new GStockSW4.Views.Dialogs.QuestionMessageForm());
         nav.RegisterFormFactory("SplashScreenForm", () => new GStockSW4.Views.Dialogs.SplashScreenForm());
         nav.RegisterFormFactory("SuccessMessageForm", () => new GStockSW4.Views.Dialogs.SuccessMessageForm());
+        nav.RegisterFormFactory("ActivationForm", () => new GStockSW4.Views.Dialogs.ActivationForm());
     }
 }

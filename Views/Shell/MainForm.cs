@@ -1,7 +1,9 @@
 using System.Drawing;
 using System.Windows.Forms;
 using GStockSW4.Controls;
+using GStockSW4.Models;
 using GStockSW4.Services;
+using GStockSW4.Views.Dialogs;
 using GStockSW4.Views.Forms;
 using GStockSW4.Views.Pages;
 
@@ -180,6 +182,17 @@ public partial class MainForm : Form
         AdvShapeButton21.Click += (_, _) => NavigationService.Instance.ShowModalForm("SettingsForm", this, true);
 
         SessionService.Instance.SessionChanged += (_, _) => ApplySessionState();
+        LicenseService.Instance.StatusChanged += (_, _) => ApplyLicenseState();
+        AdvGlowButton9.Click += (_, _) => NavigationService.Instance.ShowModalForm("ActivationForm", this, true);
+        Load += async (_, _) =>
+        {
+            if (!IsHeadlessTestMode)
+            {
+                var st = await LicenseService.Instance.EvaluateAsync();
+                if (!st.IsUsable)
+                    NavigationService.Instance.ShowModalForm("ActivationForm", this, true);
+            }
+        };
 
         if (IsHeadlessTestMode)
         {
@@ -208,9 +221,10 @@ public partial class MainForm : Form
         {
             Label8.Text = session.CurrentUser.Nom;
             Label10.Text = session.CurrentUser.Typ;
-            ctrl_Menu.Enabled = true;
-            AdvShapeButton73.Enabled = true;
-            AdvOfficePage10.Enabled = session.IsAdmin;
+            var licensed = IsHeadlessTestMode || LicenseService.Instance.CurrentStatus.IsUsable;
+            ctrl_Menu.Enabled = licensed;
+            AdvShapeButton73.Enabled = licensed;
+            AdvOfficePage10.Enabled = licensed && session.IsAdmin;
             if (!string.IsNullOrWhiteSpace(session.Company?.Nom))
             {
                 Text = $"Gestion de stock - {session.Company.Nom}";
@@ -227,6 +241,29 @@ public partial class MainForm : Form
                 AdvOfficePager2.SelectPage("Accueil");
             }
         }
+    }
+
+    private void ApplyLicenseState()
+    {
+        if (InvokeRequired)
+        {
+            BeginInvoke(ApplyLicenseState);
+            return;
+        }
+
+        var st = LicenseService.Instance.CurrentStatus;
+        if (st.State == LicenseState.Activated)
+        {
+            Panel126.Visible = false;
+            ApplySessionState();
+            return;
+        }
+
+        Panel126.Visible = true;
+        Label1.Text = st.State == LicenseState.Trial
+            ? $"Essai : {st.TrialDaysRemaining} j"
+            : "Licence expirée";
+        ApplySessionState();
     }
 
     public void SelectRibbonAndPage(int ribbonIndex, string pageKey)
