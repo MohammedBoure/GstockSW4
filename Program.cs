@@ -2,6 +2,7 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Windows.Forms;
+using Dapper;
 using GStockSW4.Data;
 using GStockSW4.Models;
 using GStockSW4.Services;
@@ -26,6 +27,11 @@ internal static class Program
         if (args.Any(a => string.Equals(a, "--verify-layer2", StringComparison.OrdinalIgnoreCase)))
         {
             return VerifyLayer2Async().GetAwaiter().GetResult();
+        }
+
+        if (args.Any(a => string.Equals(a, "--verify-layer3", StringComparison.OrdinalIgnoreCase)))
+        {
+            return VerifyLayer3Async().GetAwaiter().GetResult();
         }
 
         if (args.Any(a => string.Equals(a, "--verify-ui", StringComparison.OrdinalIgnoreCase)))
@@ -327,6 +333,248 @@ internal static class Program
         }
 
         Console.WriteLine($"LAYER2_VERIFY_OK: ClientBal={cBal.Credit:0.00}, SupplierBal={sBal.Credit:0.00}, TruckBal={tBal.Credit:0.00}");
+        return 0;
+    }
+
+    private static async Task<int> VerifyLayer3Async()
+    {
+        var prodRepo = new ProductRepository();
+        var clientRepo = new ClientRepository();
+        var supRepo = new SupplierRepository();
+        var purchaseRepo = new PurchaseRepository();
+        var salesRepo = new SalesRepository();
+        var posRepo = new PosRepository();
+        var procasRepo = new PromoCasseRepository();
+        var histRepo = new ProductHistoryRepository();
+
+        const string tempProdRef = "__PROD_L3__";
+        const string tempClientCode = "9981";
+        const string tempSupCode = "9982";
+
+        dynamic? origIdnum = null;
+        await using (var conn = SqlConnectionFactory.CreateConnection())
+        {
+            await DocumentNumberService.EnsureRowExistsAsync(conn);
+            origIdnum = await conn.QueryFirstAsync("SELECT TOP 1 * FROM idnum;");
+        }
+
+        // Ensure clean initial fixtures
+        await prodRepo.DeleteAsync(tempProdRef, "ADMIN");
+        await clientRepo.DeleteAsync(tempClientCode, "ADMIN");
+        await supRepo.DeleteAsync(tempSupCode, "ADMIN");
+
+        await prodRepo.AddAsync(new Product
+        {
+            Idref = tempProdRef,
+            Desi = "TEST LAYER 3 ITEM",
+            Barcod = "998000111222",
+            Pa = 100m,
+            Pu = 140m,
+            Pch = 160m,
+            Qt = 20,
+            U = 0,
+            Qu = 1
+        }, "ADMIN");
+        await clientRepo.AddAsync(new Client { Nclient = tempClientCode, Raison = "CLIENT TEST L3" }, "ADMIN");
+        await supRepo.AddAsync(new Supplier { Nfour = tempSupCode, Raison = "SUPPLIER TEST L3" }, "ADMIN");
+
+        // 1. Purchase Create (+10 => Qt=30, Pa 100->110, SupplierBal=500, V_RecR_Cal & VPHis)
+        var purchaseDoc = await purchaseRepo.CreateAsync(new PurchaseDocument
+        {
+            DateR = DateTime.Today,
+            Nfour = tempSupCode,
+            Raison = "SUPPLIER TEST L3",
+            Typ = "bon",
+            Vers = 600m
+        }, [
+            new PurchaseLine
+            {
+                Idref = tempProdRef,
+                Nomp = "TEST LAYER 3 ITEM",
+                Pe = 110m,
+                Qe = 10,
+                Ue = 0,
+                Pv1 = 140m,
+                Pv2 = 160m
+            }
+        ], "ADMIN");
+
+        var pAfterBuy = await prodRepo.GetByRefAsync(tempProdRef) ?? throw new InvalidOperationException("Missing temp prod.");
+        if (pAfterBuy.Qt != 30 || pAfterBuy.Pa != 110m)
+            throw new InvalidOperationException($"Purchase stock/cost mismatch: Qt={pAfterBuy.Qt}, Pa={pAfterBuy.Pa}");
+
+        var priceHist = await histRepo.GetPriceHistoryAsync(tempProdRef);
+        if (priceHist.Count == 0)
+            throw new InvalidOperationException("Price history missing after purchase cost change.");
+
+        var supBal1 = await supRepo.GetBalanceSummaryAsync(tempSupCode);
+        if (supBal1.Credit != 500m)
+            throw new InvalidOperationException($"Supplier credit mismatch after purchase: {supBal1.Credit}");
+
+        // 2. Sales Create (-5 => Qt=25, ClientBal=300, VMFC & V_RecF_Cal)
+        var saleDoc = await salesRepo.CreateAsync(new SaleDocument
+        {
+            DateF = DateTime.Today,
+            Nclient = tempClientCode,
+            Raison = "CLIENT TEST L3",
+            Typ = "Facture",
+            Vers = 500m
+        }, [
+            new SaleLine
+            {
+                Idref = tempProdRef,
+                Nomp = "TEST LAYER 3 ITEM",
+                Pv = 160m,
+                Pa = 110m,
+                Qv = 5,
+                Uv = 0
+            }
+        ], "ADMIN");
+
+        var pAfterSale = await prodRepo.GetByRefAsync(tempProdRef) ?? throw new InvalidOperationException("Missing temp prod.");
+        if (pAfterSale.Qt != 25)
+            throw new InvalidOperationException($"Sale stock mismatch: Qt={pAfterSale.Qt}");
+
+        var cBal1 = await clientRepo.GetBalanceSummaryAsync(tempClientCode);
+        if (cBal1.Credit != 300m)
+            throw new InvalidOperationException($"Client credit mismatch after sale: {cBal1.Credit}");
+
+        // 3. Sales Update (5 -> 7 => Qt=23, TTC=1120, Vers=500 => ClientBal=620)
+        await salesRepo.UpdateAsync(saleDoc, [
+            new SaleLine
+            {
+                Idref = tempProdRef,
+                Nomp = "TEST LAYER 3 ITEM",
+                Pv = 160m,
+                Pa = 110m,
+                Qv = 7,
+                Uv = 0
+            }
+        ], "ADMIN");
+
+        var pAfterUpd = await prodRepo.GetByRefAsync(tempProdRef) ?? throw new InvalidOperationException("Missing temp prod.");
+        if (pAfterUpd.Qt != 23)
+            throw new InvalidOperationException($"Sale update stock mismatch: Qt={pAfterUpd.Qt}");
+
+        var cBal2 = await clientRepo.GetBalanceSummaryAsync(tempClientCode);
+        if (cBal2.Credit != 620m)
+            throw new InvalidOperationException($"Client credit mismatch after update: {cBal2.Credit}");
+
+        // 4. POS Counter Sale (-3 => Qt=20)
+        var posDoc = await posRepo.CompleteSaleAsync(new PosDocument
+        {
+            DateF = DateTime.Today,
+            Nclient = "0001",
+            Raison = "CLIENTCOMPTOIR",
+            Vers = 480m
+        }, [
+            new PosLine
+            {
+                Idref = tempProdRef,
+                Nomp = "TEST LAYER 3 ITEM",
+                Cb = "998000111222",
+                Pv = 160m,
+                Pa = 110m,
+                Qv = 3,
+                Uv = 0
+            }
+        ], "ADMIN", 1);
+
+        var pAfterPos = await prodRepo.GetByRefAsync(tempProdRef) ?? throw new InvalidOperationException("Missing temp prod.");
+        if (pAfterPos.Qt != 20)
+            throw new InvalidOperationException($"POS stock mismatch: Qt={pAfterPos.Qt}");
+
+        // 5. Promo & Casse (-2 => Qt=18, Los=220), then Delete => Qt=20
+        var procasId = await procasRepo.AddAsync(new PromoCasseEntry
+        {
+            Typ = "Casse",
+            Idref = tempProdRef,
+            Nomp = "TEST LAYER 3 ITEM",
+            Qpc = 2,
+            Upc = 0,
+            Ppc = 0m
+        }, "ADMIN");
+
+        var allProcas = await procasRepo.GetAllAsync(DateTime.Today, DateTime.Today, "Casse");
+        var insertedProcas = allProcas.FirstOrDefault(x => x.Idpc == procasId)
+            ?? throw new InvalidOperationException("PromoCasse record not persisted.");
+        var pAfterProcas = await prodRepo.GetByRefAsync(tempProdRef) ?? throw new InvalidOperationException("Missing temp prod.");
+        if (pAfterProcas.Qt != 18 || insertedProcas.Los != 220m)
+            throw new InvalidOperationException($"PromoCasse mismatch: Qt={pAfterProcas.Qt}, Los={insertedProcas.Los}");
+
+        await procasRepo.DeleteAsync(procasId, "ADMIN");
+        var pAfterProcasDel = await prodRepo.GetByRefAsync(tempProdRef) ?? throw new InvalidOperationException("Missing temp prod.");
+        if (pAfterProcasDel.Qt != 20)
+            throw new InvalidOperationException($"PromoCasse delete restore mismatch: Qt={pAfterProcasDel.Qt}");
+
+        // 6. Verify SQL Views (VPHis, V_RecR_Cal, VMFC, V_RecF_Cal, V_RecB_Cal)
+        await using (var conn = SqlConnectionFactory.CreateConnection())
+        {
+            var vPhisCnt = await conn.ExecuteScalarAsync<int>("SELECT COUNT(1) FROM VPHis WHERE idref = @idref;", new { idref = tempProdRef });
+            var vRecRCnt = await conn.ExecuteScalarAsync<int>("SELECT COUNT(1) FROM V_RecR_Cal WHERE date_r = @d;", new { d = DateTime.Today });
+            var vmfcCnt = await conn.ExecuteScalarAsync<int>("SELECT COUNT(1) FROM VMFC WHERE nmr_f = @nmr;", new { nmr = saleDoc.NmrF });
+            var vRecFCnt = await conn.ExecuteScalarAsync<int>("SELECT COUNT(1) FROM V_RecF_Cal WHERE date_f = @d;", new { d = DateTime.Today });
+            var vRecBCnt = await conn.ExecuteScalarAsync<int>("SELECT COUNT(1) FROM V_RecB_Cal WHERE date_f = @d;", new { d = DateTime.Today });
+            if (vPhisCnt == 0 || vRecRCnt == 0 || vmfcCnt == 0 || vRecFCnt == 0 || vRecBCnt == 0)
+                throw new InvalidOperationException($"SQL View check failed: VPHis={vPhisCnt}, V_RecR_Cal={vRecRCnt}, VMFC={vmfcCnt}, V_RecF_Cal={vRecFCnt}, V_RecB_Cal={vRecBCnt}");
+        }
+
+        // 7. Reverse & Delete POS (20->23), Sale (23->30, ClientBal=0), Purchase (30->20, SupplierBal=0)
+        await posRepo.DeleteSaleAsync(posDoc.NmrF, "ADMIN", 1);
+        var pRevPos = await prodRepo.GetByRefAsync(tempProdRef) ?? throw new InvalidOperationException("Missing temp prod.");
+        if (pRevPos.Qt != 23) throw new InvalidOperationException($"POS reverse mismatch: Qt={pRevPos.Qt}");
+
+        await salesRepo.DeleteAsync(saleDoc.NmrF, "ADMIN");
+        var pRevSale = await prodRepo.GetByRefAsync(tempProdRef) ?? throw new InvalidOperationException("Missing temp prod.");
+        var cBal0 = await clientRepo.GetBalanceSummaryAsync(tempClientCode);
+        if (pRevSale.Qt != 30 || cBal0.Credit != 0m)
+            throw new InvalidOperationException($"Sale delete reverse mismatch: Qt={pRevSale.Qt}, Bal={cBal0.Credit}");
+
+        await purchaseRepo.DeleteAsync(purchaseDoc.NmrR, "ADMIN");
+        var pRevBuy = await prodRepo.GetByRefAsync(tempProdRef) ?? throw new InvalidOperationException("Missing temp prod.");
+        var sBal0 = await supRepo.GetBalanceSummaryAsync(tempSupCode);
+        if (pRevBuy.Qt != 20 || sBal0.Credit != 0m)
+            throw new InvalidOperationException($"Purchase delete reverse mismatch: Qt={pRevBuy.Qt}, Bal={sBal0.Credit}");
+
+        // Clean up test fixtures and restore idnum counters
+        await prodRepo.DeleteAsync(tempProdRef, "ADMIN");
+        await clientRepo.DeleteAsync(tempClientCode, "ADMIN");
+        await supRepo.DeleteAsync(tempSupCode, "ADMIN");
+
+        await using (var conn = SqlConnectionFactory.CreateConnection())
+        {
+            await conn.ExecuteAsync("""
+                DELETE FROM log WHERE ref IN (@p, @c, @s, @nr, @nf, @np) OR client IN (@c, @s);
+                UPDATE idnum
+                SET idf = @idf, idb = @idb, idc = @idc, ida = @ida, idr = @idr,
+                    idb2 = @idb2, idb3 = @idb3, nbf = @nbf, nbb = @nbb,
+                    nbp = @nbp, nba = @nba, nbc = @nbc, nbrf = @nbrf, nbrb = @nbrb;
+                """, new
+            {
+                p = tempProdRef,
+                c = tempClientCode,
+                s = tempSupCode,
+                nr = purchaseDoc.NmrR,
+                nf = saleDoc.NmrF,
+                np = posDoc.NmrF,
+                origIdnum!.idf,
+                origIdnum.idb,
+                origIdnum.idc,
+                origIdnum.ida,
+                origIdnum.idr,
+                origIdnum.idb2,
+                origIdnum.idb3,
+                origIdnum.nbf,
+                origIdnum.nbb,
+                origIdnum.nbp,
+                origIdnum.nba,
+                origIdnum.nbc,
+                origIdnum.nbrf,
+                origIdnum.nbrb
+            });
+        }
+
+        Console.WriteLine($"LAYER3_VERIFY_OK: Purchase={purchaseDoc.Ref}(SupBal={supBal1.Credit:0.00}), Sale={saleDoc.Ref}(CliBal={cBal2.Credit:0.00}), POS={posDoc.Ref}, CasseLos={insertedProcas.Los:0.00}");
         return 0;
     }
 

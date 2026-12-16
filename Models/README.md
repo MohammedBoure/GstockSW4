@@ -14,3 +14,8 @@ POCO data models mapped directly to SQL Server tables in database `gstock`:
 - `Supplier.cs`: Maps `[fournisseur]` table.
 - `Truck.cs`: Maps `[camion]` table.
 - `CreditMovement.cs`: Ledger movement and `BalanceSummary` for `[credit]`, `[fcredit]`, and `[ccredit]`.
+- `SaleDocument.cs`: Sales document (`facture` + `cal`) and line items (`commande`).
+- `PurchaseDocument.cs`: Purchase document (`recu` + `cal`) and line items (`entre`).
+- `PosDocument.cs`: POS counter receipt (`bon*`), lines (`comptoir*`), held slips (`attent`), and favorites (`TFav`).
+- `PromoCasseEntry.cs`: Defective/promotional stock adjustments (`procas`).
+- `ProductHistory.cs`: Purchase price change log (`prodhis`) and product creation/edit audit (`hisprod`).
