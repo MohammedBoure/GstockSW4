@@ -59,6 +59,15 @@ internal static class Program
             return VerifyHardwareAsync().GetAwaiter().GetResult();
         }
 
+        int pdfIdx = Array.FindIndex(args, a => string.Equals(a, "--export-pdfs", StringComparison.OrdinalIgnoreCase));
+        if (pdfIdx >= 0)
+        {
+            var outDir = pdfIdx + 1 < args.Length
+                ? args[pdfIdx + 1]
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "GStockSW4_PDFs");
+            return ExportAllPdfsAsync(outDir).GetAwaiter().GetResult();
+        }
+
         int bridgeIdx = Array.FindIndex(args, a => string.Equals(a, "--mcp-bridge-test", StringComparison.OrdinalIgnoreCase));
         if (bridgeIdx >= 0 && bridgeIdx + 1 < args.Length)
         {
@@ -1143,5 +1152,177 @@ internal static class Program
         nav.RegisterFormFactory("ActivationForm", () => new GStockSW4.Views.Dialogs.ActivationForm());
         nav.RegisterFormFactory("NetworkConfigForm", () => new GStockSW4.Views.Dialogs.NetworkConfigForm());
         nav.RegisterFormFactory("HardwareAndMcpSettingsForm", () => new GStockSW4.Views.Dialogs.HardwareAndMcpSettingsForm());
+    }
+
+    private static async Task<int> ExportAllPdfsAsync(string outDir)
+    {
+        Directory.CreateDirectory(outDir);
+        try { await SessionService.Instance.InitializeAsync(); } catch { }
+
+        var prodRepo = new ProductRepository();
+        var products = (await prodRepo.GetAllAsync()).ToList();
+        if (products.Count == 0)
+        {
+            products =
+            [
+                new Product { Idref = "0003", Desi = "LAIT ENTIER 1L", Barcod = "6130000000039", Pa = 100m, Pu = 125m, Pch = 135m, Qt = 60 },
+                new Product { Idref = "0002", Desi = "JUS D'ORANGE NATUREL 1L", Barcod = "6130000000022", Pa = 110m, Pu = 135m, Pch = 145m, Qt = 45 },
+                new Product { Idref = "0005", Desi = "EAU MINÉRALE 1.5L", Barcod = "6130000000053", Pa = 25m, Pu = 35m, Pch = 40m, Qt = 120 }
+            ];
+        }
+
+        var salesRepo = new SalesRepository();
+        var existingSales = (await salesRepo.GetDocumentsAsync()).ToList();
+        var sampleSale = existingSales.FirstOrDefault() ?? new SaleDocument
+        {
+            NmrF = "FA-0001/26",
+            Ref = "0001/26",
+            DateF = DateTime.Today,
+            Nclient = "0001",
+            Raison = "CLIENTCOMPTOIR",
+            Typ = "Facture",
+            Mont = 415m,
+            Rms = 15m,
+            Tva = 76m,
+            Ttc = 476m,
+            Vers = 300m,
+            Rest = 176m
+        };
+        var sampleLines = existingSales.Count > 0
+            ? (await salesRepo.GetLinesAsync(sampleSale.NmrF)).ToList()
+            : new List<SaleLine>
+            {
+                new() { Nbr = 1, Idref = "0003", Nomp = "LAIT ENTIER 1L", Pv = 135m, Qv = 2, Uv = 0, Mont = 270m },
+                new() { Nbr = 2, Idref = "0002", Nomp = "JUS D'ORANGE NATUREL 1L", Pv = 145m, Qv = 1, Uv = 0, Mont = 145m }
+            };
+
+        var multiLines = Enumerable.Range(1, 42).Select(i => new SaleLine
+        {
+            Nbr = (short)i,
+            Idref = $"{i:0000}",
+            Nomp = $"Article Commercial Référence {i:00} - Format Standard",
+            Pv = 120m + i * 5m,
+            Qv = (i % 4) + 1,
+            Uv = 0,
+            Mont = (120m + i * 5m) * ((i % 4) + 1)
+        }).ToList();
+        var multiSale = new SaleDocument
+        {
+            NmrF = "FA-0042/26",
+            Ref = "0042/26",
+            DateF = DateTime.Today,
+            Nclient = "0002",
+            Raison = "SARL DISTRIBUTION ALGER",
+            Typ = "Facture",
+            Mont = multiLines.Sum(l => l.Mont),
+            Rms = 500m,
+            Tva = Math.Round((multiLines.Sum(l => l.Mont) - 500m) * 0.19m, 2),
+            Ttc = Math.Round((multiLines.Sum(l => l.Mont) - 500m) * 1.19m, 2),
+            Vers = 15000m,
+            Rest = Math.Round((multiLines.Sum(l => l.Mont) - 500m) * 1.19m, 2) - 15000m
+        };
+
+        var samplePurchase = new PurchaseDocument
+        {
+            NmrR = "AC-0001/26",
+            Ref = "0001/26",
+            DateR = DateTime.Today,
+            Nfour = "F001",
+            Raison = "FOURNISSEUR CENTRAL SPA",
+            Typ = "Facture",
+            Mont = 12500m,
+            Rms = 0m,
+            Tva = 2375m,
+            Ttc = 14875m,
+            Vers = 10000m,
+            Rest = 4875m
+        };
+        var purchaseLines = new List<PurchaseLine>
+        {
+            new() { Nbr = 1, Idref = "0003", Nomp = "LAIT ENTIER 1L", Pe = 100m, Qe = 100, Ue = 0, Mont = 10000m },
+            new() { Nbr = 2, Idref = "0005", Nomp = "EAU MINÉRALE 1.5L", Pe = 25m, Qe = 100, Ue = 0, Mont = 2500m }
+        };
+
+        var truckDoc = new TruckLoadingDocument
+        {
+            Ref = "CAM-001/26",
+            DateFc = DateTime.Today,
+            DateFr = DateTime.Today,
+            Driver = "KARIM BENALI",
+            Matricule = "01234-116-16",
+            Vers = 25000m,
+            Rest = 5000m
+        };
+        var truckCharges = new List<TruckChargeLine>
+        {
+            new() { Nbrc = 1, Idref = "0003", Nompc = "LAIT ENTIER 1L", Pc = 135m, Qc = 100, Uc = 0, Montc = 13500m },
+            new() { Nbrc = 2, Idref = "0002", Nompc = "JUS D'ORANGE NATUREL 1L", Pc = 145m, Qc = 110, Uc = 0, Montc = 15950m }
+        };
+        var truckReturns = new List<TruckReturnLine>
+        {
+            new() { Nbrr = 1, Idref = "0003", Nompr = "LAIT ENTIER 1L", Pr = 135m, Qr = 10, Ur = 0, Montr = 1350m }
+        };
+
+        var posDoc = new PosDocument
+        {
+            Ref = "POS-0001/26",
+            DateF = DateTime.Today,
+            Tim = DateTime.Now.ToString("HH:mm:ss"),
+            Raison = "CLIENTCOMPTOIR",
+            Mont = 415m,
+            Vers = 500m,
+            Rest = 0m
+        };
+        var posLines = new List<PosLine>
+        {
+            new() { Nbr = 1, Nomp = "LAIT ENTIER 1L", Pv = 135m, Qv = 2, Mont = 270m },
+            new() { Nbr = 2, Nomp = "JUS D'ORANGE NATUREL 1L", Pv = 145m, Qv = 1, Mont = 145m }
+        };
+
+        var hw = GStockSW4.Services.Hardware.HardwareSettings.Load();
+        var origPaperWidth = hw.PosPaperWidthMm;
+        var barcodeProd = products.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p.Barcod)) ?? products[0];
+        if (string.IsNullOrWhiteSpace(barcodeProd.Barcod)) barcodeProd.Barcod = "6130000000039";
+
+        var exports = new List<(string FileName, Action Run)>
+        {
+            ("01_Facture_A4_FR.pdf", () => PrintService.PrintSaleDocument(sampleSale, sampleLines, new PrintOptions { PaperSize = "A4", ArabicMode = false, DocumentTitle = "FACTURE" })),
+            ("02_Facture_A4_AR.pdf", () => PrintService.PrintSaleDocument(sampleSale, sampleLines, new PrintOptions { PaperSize = "A4", ArabicMode = true, DocumentTitle = "فاتورة بيع" })),
+            ("03_Bon_Livraison_A5_FR.pdf", () => PrintService.PrintSaleDocument(sampleSale, sampleLines, new PrintOptions { PaperSize = "A5", ArabicMode = false, DocumentTitle = "BON DE LIVRAISON" })),
+            ("04_Facture_MultiPages_A4.pdf", () => PrintService.PrintSaleDocument(multiSale, multiLines, new PrintOptions { PaperSize = "A4", ArabicMode = false, DocumentTitle = "FACTURE" })),
+            ("05_Proforma_A4_FR.pdf", () => PrintService.PrintSaleDocument(sampleSale, sampleLines, new PrintOptions { PaperSize = "A4", ArabicMode = false, DocumentTitle = "FACTURE PROFORMA" })),
+            ("06_Avoir_A4_FR.pdf", () => PrintService.PrintSaleDocument(sampleSale, sampleLines, new PrintOptions { PaperSize = "A4", ArabicMode = false, DocumentTitle = "AVOIR" })),
+            ("07_Bon_Achat_A4_FR.pdf", () => PrintService.PrintPurchaseDocument(samplePurchase, purchaseLines, new PrintOptions { PaperSize = "A4", ArabicMode = false, DocumentTitle = "BON D'ACHAT" })),
+            ("08_Bon_Chargement_Camion_A4.pdf", () => PrintService.PrintTruckSlip(truckDoc, truckCharges, null, false)),
+            ("09_Fiche_Retour_Camion_A4.pdf", () => PrintService.PrintTruckSlip(truckDoc, truckCharges, truckReturns, true)),
+            ("10_Ticket_POS_80mm.pdf", () => { hw.PosPaperWidthMm = 80; GStockSW4.Services.Hardware.HardwareSettings.Save(hw); PrintService.PrintPosReceipt(posDoc, posLines); }),
+            ("11_Ticket_POS_58mm.pdf", () => { hw.PosPaperWidthMm = 58; GStockSW4.Services.Hardware.HardwareSettings.Save(hw); PrintService.PrintPosReceipt(posDoc, posLines); }),
+            ("12_Catalogue_Produits_A4.pdf", () => PrintService.PrintProductCatalog(products.Take(40).ToList(), "CATALOGUE PRODUITS & TARIFS", true, true, true)),
+            ("13_Bordereau_Envoi_A4.pdf", () => PrintService.PrintDeliveryBordereau(existingSales.Count > 0 ? existingSales : [sampleSale, multiSale])),
+            ("14_Etiquette_CodeBarre_40x20_EAN13.pdf", () => PrintService.PrintBarcodeTicket(barcodeProd, TicketSize.Small4x2, symbology: BarcodeSymbology.Ean13)),
+            ("15_Etiquette_CodeBarre_50x30_Code128.pdf", () => PrintService.PrintBarcodeTicket(barcodeProd, TicketSize.Medium5x3, symbology: BarcodeSymbology.Code128)),
+            ("16_Etiquette_CodeBarre_58x43_Composition.pdf", () => PrintService.PrintBarcodeTicket(barcodeProd, TicketSize.Large58x43, composition: "Eau, Sucre, Arôme naturel", fabExp: "FAB:12/26 EXP:12/27", symbology: BarcodeSymbology.Ean13))
+        };
+
+        try
+        {
+            foreach (var (fileName, run) in exports)
+            {
+                var pdfPath = Path.Combine(outDir, fileName);
+                if (File.Exists(pdfPath)) File.Delete(pdfPath);
+                PrintService.PdfCapturePath = pdfPath;
+                run();
+                Console.WriteLine($"EXPORTED_PDF: {pdfPath} ({new FileInfo(pdfPath).Length} bytes)");
+            }
+        }
+        finally
+        {
+            PrintService.PdfCapturePath = null;
+            hw.PosPaperWidthMm = origPaperWidth;
+            GStockSW4.Services.Hardware.HardwareSettings.Save(hw);
+        }
+
+        Console.WriteLine($"PDF_EXPORT_ALL_OK: Count={exports.Count}, Dir={outDir}");
+        return 0;
     }
 }

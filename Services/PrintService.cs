@@ -204,7 +204,7 @@ public static class PrintService
 
             g.FillRectangle(Brushes.SteelBlue, bounds.Left, y, bounds.Width, 24);
             g.DrawString("Réf.", hdrFont, Brushes.White, bounds.Left + 6, y + 5);
-            g.DrawString("Désignation", hdrFont, Brushes.White, bounds.Left + 85, y + 5);
+            g.DrawString("Désignation", hdrFont, Brushes.White, bounds.Left + 105, y + 5);
             if (showWholesale) g.DrawString("Gros", hdrFont, Brushes.White, bounds.Left + bounds.Width * 0.58f, y + 5);
             if (showDetail) g.DrawString("Détail", hdrFont, Brushes.White, bounds.Left + bounds.Width * 0.72f, y + 5);
             if (showStock) g.DrawString("Qté", hdrFont, Brushes.White, bounds.Left + bounds.Width * 0.88f, y + 5);
@@ -213,8 +213,8 @@ public static class PrintService
             while (lineIdx < products.Count && y + 22f <= bounds.Bottom - 16f)
             {
                 var p = products[lineIdx++];
-                g.DrawString(p.Idref, rowFont, Brushes.Black, bounds.Left + 6, y + 3);
-                g.DrawString(p.Desi, rowFont, Brushes.Black, new RectangleF(bounds.Left + 85, y + 3, bounds.Width * 0.44f, 18));
+                g.DrawString(p.Idref, rowFont, Brushes.Black, new RectangleF(bounds.Left + 6, y + 3, 94, 18));
+                g.DrawString(p.Desi, rowFont, Brushes.Black, new RectangleF(bounds.Left + 105, y + 3, bounds.Width * 0.41f, 18));
                 if (showWholesale) g.DrawString($"{p.Pu:0.00}", rowFont, Brushes.Black, bounds.Left + bounds.Width * 0.58f, y + 3);
                 if (showDetail) g.DrawString($"{p.Pch:0.00}", rowFont, Brushes.Black, bounds.Left + bounds.Width * 0.72f, y + 3);
                 if (showStock) g.DrawString($"{p.Qt:0.##}", rowFont, Brushes.Black, bounds.Left + bounds.Width * 0.88f, y + 3);
@@ -433,9 +433,10 @@ public static class PrintService
         g.DrawString($"Tél: {company?.Tel ?? "-"}   RC: {company?.Rc ?? "-"}", smallFont, Brushes.DimGray, textX, y + 37);
         g.DrawString($"MF/NIF: {company?.Mf ?? "-"}   AI: {company?.Nart ?? "-"}   NIS: {company?.Nis ?? "-"}", smallFont, Brushes.DimGray, textX, y + 50);
 
-        var titleRect = new RectangleF(bounds.Right - 235, y, 235, 64);
+        var titleRect = new RectangleF(bounds.Right - 255, y, 255, 64);
         g.DrawRectangle(pen, titleRect.X, titleRect.Y, titleRect.Width, titleRect.Height);
-        g.DrawString(docTitle, h2Font, Brushes.Navy, titleRect.X + 8, titleRect.Y + 6);
+        using var docTitleFont = docTitle.Length > 16 ? new Font("Arial", 10.2f, FontStyle.Bold) : new Font("Arial", 12f, FontStyle.Bold);
+        g.DrawString(docTitle, docTitleFont, Brushes.Navy, titleRect.X + 8, titleRect.Y + 6);
         g.DrawString($"N° : {docRef}", boldFont, Brushes.Black, titleRect.X + 8, titleRect.Y + 26);
         g.DrawString($"Date : {docDate:dd/MM/yyyy}", bodyFont, Brushes.Black, titleRect.X + 8, titleRect.Y + 43);
 
@@ -483,16 +484,32 @@ public static class PrintService
         if (idx >= lines.Count)
         {
             y += 12f;
-            var sumX = bounds.Right - 235;
-            g.DrawString($"Montant HT  : {ht:0.00} DA", bodyFont, Brushes.Black, sumX, y); y += 17f;
-            if (rms > 0) { g.DrawString($"Remise      : {rms:0.00} DA", bodyFont, Brushes.Black, sumX, y); y += 17f; }
-            if (tva > 0) { g.DrawString($"TVA         : {tva:0.00} DA", bodyFont, Brushes.Black, sumX, y); y += 17f; }
-            g.DrawString($"Net à Payer : {ttc:0.00} DA", h2Font, Brushes.Navy, sumX, y); y += 20f;
-            g.DrawString($"Versé / Rest: {vers:0.00} / {rest:0.00} DA", boldFont, Brushes.DimGray, sumX, y); y += 22f;
+            if (opts.ArabicMode)
+            {
+                using var rtlFmt = new StringFormat(StringFormatFlags.DirectionRightToLeft);
+                var arRect = new RectangleF(bounds.Left, y, 260, 18);
+                g.DrawString($"المبلغ الإجمالي : {ht:0.00} دج", bodyFont, Brushes.Black, new RectangleF(bounds.Left, y, 260, 18), rtlFmt); y += 17f;
+                if (rms > 0) { g.DrawString($"التخفيض : {rms:0.00} دج", bodyFont, Brushes.Black, new RectangleF(bounds.Left, y, 260, 18), rtlFmt); y += 17f; }
+                if (tva > 0) { g.DrawString($"الرسم (TVA) : {tva:0.00} دج", bodyFont, Brushes.Black, new RectangleF(bounds.Left, y, 260, 18), rtlFmt); y += 17f; }
+                g.DrawString($"الصافي للدفع : {ttc:0.00} دج", h2Font, Brushes.Navy, new RectangleF(bounds.Left, y, 260, 20), rtlFmt); y += 20f;
+                g.DrawString($"المدفوع / الباقي : {vers:0.00} / {rest:0.00} دج", boldFont, Brushes.DimGray, new RectangleF(bounds.Left, y, 280, 18), rtlFmt); y += 22f;
+                var words = AmountToWordsHelper.ToFrenchDinars(ttc);
+                g.DrawString($"أُوقفت هذه الفاتورة عند مبلغ : {words}", boldFont, Brushes.Black,
+                    new RectangleF(bounds.Left, y, bounds.Width, 34), rtlFmt);
+            }
+            else
+            {
+                var sumX = bounds.Right - 235;
+                g.DrawString($"Montant HT  : {ht:0.00} DA", bodyFont, Brushes.Black, sumX, y); y += 17f;
+                if (rms > 0) { g.DrawString($"Remise      : {rms:0.00} DA", bodyFont, Brushes.Black, sumX, y); y += 17f; }
+                if (tva > 0) { g.DrawString($"TVA         : {tva:0.00} DA", bodyFont, Brushes.Black, sumX, y); y += 17f; }
+                g.DrawString($"Net à Payer : {ttc:0.00} DA", h2Font, Brushes.Navy, sumX, y); y += 20f;
+                g.DrawString($"Versé / Rest: {vers:0.00} / {rest:0.00} DA", boldFont, Brushes.DimGray, sumX, y); y += 22f;
 
-            var words = AmountToWordsHelper.ToFrenchDinars(ttc);
-            g.DrawString($"Arrêté la présente pièce à la somme de : {words}", boldFont, Brushes.Black,
-                new RectangleF(bounds.Left, y, bounds.Width, 34));
+                var words = AmountToWordsHelper.ToFrenchDinars(ttc);
+                g.DrawString($"Arrêté la présente pièce à la somme de : {words}", boldFont, Brushes.Black,
+                    new RectangleF(bounds.Left, y, bounds.Width, 34));
+            }
         }
 
         g.DrawString($"Page {pageNum}", smallFont, Brushes.Gray, bounds.Right - 60, bounds.Bottom - 14);
@@ -568,8 +585,23 @@ public static class PrintService
         return printDoc;
     }
 
+    /// <summary>When set, intercepts PrintService preview/print calls and exports directly to this PDF file via Microsoft Print to PDF.</summary>
+    internal static string? PdfCapturePath { get; set; }
+
     private static void ShowPreviewDialog(PrintDocument doc, IWin32Window? owner)
     {
+        if (!string.IsNullOrWhiteSpace(PdfCapturePath))
+        {
+            var dir = Path.GetDirectoryName(PdfCapturePath);
+            if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
+            doc.PrinterSettings.PrinterName = "Microsoft Print to PDF";
+            doc.PrinterSettings.PrintToFile = true;
+            doc.PrinterSettings.PrintFileName = PdfCapturePath;
+            doc.PrintController = new StandardPrintController();
+            doc.Print();
+            return;
+        }
+
         using var preview = new PrintPreviewDialog
         {
             Document = doc,
