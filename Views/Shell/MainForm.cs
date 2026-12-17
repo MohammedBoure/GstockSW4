@@ -82,7 +82,13 @@ public partial class MainForm : Form
         // Populate status labels in Panel6 and wire logout, network config & F12 screen explorer shortcut
         Label8.Text = "Non connecté";
         Label10.Text = "-";
-        Label66.Text = $"[{FormatRoleTag(SessionService.Instance.CurrentNetworkConfig.Role)}] SQL: {SessionService.Instance.ServerName}";
+        Label66.Location = new Point(122, 39);
+        Label66.Size = new Size(174, 16);
+        Label66.Font = UiFontStore.GetFont("Segoe UI", 8f, FontStyle.Bold);
+        Label66.Text = $"[{FormatRoleTag(SessionService.Instance.CurrentNetworkConfig.Role)}] {SessionService.Instance.ServerName}";
+        Label67.Location = new Point(122, 55);
+        Label67.Size = new Size(174, 16);
+        Label67.Font = UiFontStore.GetFont("Segoe UI", 8.2f, FontStyle.Bold);
         Label67.Text = "Hors ligne";
         Label66.Cursor = Cursors.Hand;
         Label67.Cursor = Cursors.Hand;
@@ -102,8 +108,8 @@ public partial class MainForm : Form
         {
             Text = "Écrans (F12)",
             Font = UiFontStore.GetFont("Segoe UI", 7.5f, FontStyle.Bold),
-            Size = new Size(76, 22),
-            Location = new Point(242, 4),
+            Size = new Size(74, 20),
+            Location = new Point(244, 3),
             FlatStyle = FlatStyle.Flat,
             BackColor = Color.FromArgb(230, 238, 248),
             Cursor = Cursors.Hand
@@ -242,7 +248,7 @@ public partial class MainForm : Form
         }
 
         var session = SessionService.Instance;
-        Label66.Text = $"[{FormatRoleTag(session.CurrentNetworkConfig.Role)}] SQL: {session.ServerName}";
+        Label66.Text = $"[{FormatRoleTag(session.CurrentNetworkConfig.Role)}] {session.ServerName}";
         Label67.Text = session.IsConnected ? "Connecté" : "Hors ligne";
         Label67.ForeColor = session.IsConnected ? Color.FromArgb(20, 125, 68) : Color.FromArgb(190, 50, 40);
 

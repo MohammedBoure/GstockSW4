@@ -285,29 +285,53 @@ public sealed class AgentUiController
         return new { updated = true, controlName = ctrl.Name, controlType = ctrl.GetType().Name, value };
     });
 
-    public object ClickControl(string controlNameOrText, string? targetFormKey = null) => OnUi(() =>
+    public async Task<object> ClickControlAsync(string controlNameOrText, string? targetFormKey = null)
     {
-        var (_, root) = ResolveInspectionRoot(targetFormKey);
-        var ctrl = FindControlByName(root, controlNameOrText)
-            ?? FindControlByText(root, controlNameOrText)
-            ?? throw new InvalidOperationException($"Bouton ou contrôle '{controlNameOrText}' introuvable.");
-
-        if (!ctrl.Enabled)
-            throw new InvalidOperationException($"Le contrôle '{ctrl.Name}' est actuellement désactivé.");
-
-        if (ctrl is Button btn)
+        var info = OnUi(() =>
         {
-            btn.PerformClick();
-        }
-        else
-        {
-            var onClick = typeof(Control).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic);
-            onClick?.Invoke(ctrl, [EventArgs.Empty]);
-        }
+            var (_, root) = ResolveInspectionRoot(targetFormKey);
+            var ctrl = FindControlByName(root, controlNameOrText)
+                ?? FindControlByText(root, controlNameOrText)
+                ?? throw new InvalidOperationException($"Bouton ou contrôle '{controlNameOrText}' introuvable.");
 
-        Application.DoEvents();
-        return new { clicked = true, controlName = ctrl.Name, text = ctrl.Text, activePageKey = _mainForm.CurrentPageKey };
-    });
+            if (!ctrl.Enabled)
+                throw new InvalidOperationException($"Le contrôle '{ctrl.Name}' est actuellement désactivé.");
+
+            return new { ctrl, name = ctrl.Name, text = ctrl.Text };
+        });
+
+        // Dispatch click asynchronously via BeginInvoke so blocking ShowDialog() calls
+        // (SuccessMessageForm, QuestionMessageForm, etc.) never deadlock the pipe bridge.
+        _mainForm.BeginInvoke(() =>
+        {
+            if (info.ctrl.IsDisposed) return;
+            if (info.ctrl is Button btn)
+            {
+                btn.PerformClick();
+            }
+            else
+            {
+                var onClick = typeof(Control).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic);
+                onClick?.Invoke(info.ctrl, [EventArgs.Empty]);
+            }
+        });
+
+        await Task.Delay(350);
+
+        return OnUi(() =>
+        {
+            var modal = FindActiveModalForm();
+            return new
+            {
+                clicked = true,
+                controlName = info.name,
+                text = info.text,
+                activePageKey = _mainForm.CurrentPageKey,
+                activeModalTitle = modal?.Text ?? string.Empty,
+                activeModalType = modal?.GetType().Name ?? string.Empty
+            };
+        });
+    }
 
     public object ReadGrid(string? gridName = null, int limit = 50, string? targetFormKey = null) => OnUi(() =>
     {
@@ -358,6 +382,8 @@ public sealed class AgentUiController
             targetForm = named;
         else if (_openForms.Count > 0)
             targetForm = _openForms.Values.Last();
+        else if (FindActiveModalForm() is { } modal)
+            targetForm = modal;
 
         targetForm.Refresh();
         Application.DoEvents();
@@ -412,7 +438,22 @@ public sealed class AgentUiController
             return (last.Key, last.Value);
         }
 
+        var modal = FindActiveModalForm();
+        if (modal != null)
+            return (modal.GetType().Name, modal);
+
         return (_mainForm.CurrentPageKey, _mainForm.CurrentPageContent ?? _mainForm);
+    }
+
+    private Form? FindActiveModalForm()
+    {
+        for (int i = Application.OpenForms.Count - 1; i >= 0; i--)
+        {
+            var f = Application.OpenForms[i];
+            if (f != null && !f.IsDisposed && f.Visible && f != _mainForm)
+                return f;
+        }
+        return null;
     }
 
     private void PruneClosedForms()

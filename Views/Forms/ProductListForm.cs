@@ -28,6 +28,26 @@ public partial class ProductListForm : Form
         Load += async (_, _) => await RefreshAsync();
         Edit1.TextChanged += async (_, _) => await RefreshAsync();
         AdvLUEdit159.TextChanged += async (_, _) => await RefreshAsync();
+        AdvLUEdit159.KeyDown += async (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                await RefreshAsync();
+                if (DBGrid1.Rows.Count == 1)
+                    SelectAndClose();
+            }
+        };
+
+        AdvMetroButton25.Click += (_, _) =>
+        {
+            if (DBGrid1.CurrentRow?.DataBoundItem is Product p)
+            {
+                using var dlg = new BarcodeTicketPrintForm();
+                dlg.LoadProduct(p);
+                dlg.ShowDialog(this);
+            }
+        };
 
         pb.Click += async (_, _) => await AddQuickAsync();
         af.Click += async (_, _) => await EditSelectedAsync();

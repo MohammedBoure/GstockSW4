@@ -152,7 +152,7 @@ public sealed class AgentBridgeService : IDisposable
                 return ctrl.SetControlValue(GetStr(p, "control"), GetStr(p, "value"), GetOptStr(p, "form"));
 
             case "ui.click":
-                return ctrl.ClickControl(GetStr(p, "control"), GetOptStr(p, "form"));
+                return await ctrl.ClickControlAsync(GetStr(p, "control"), GetOptStr(p, "form"));
 
             case "ui.read_grid":
                 return ctrl.ReadGrid(GetOptStr(p, "grid"), GetInt(p, "limit", 50), GetOptStr(p, "form"));

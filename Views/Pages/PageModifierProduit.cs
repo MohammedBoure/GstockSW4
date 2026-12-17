@@ -27,6 +27,18 @@ public partial class PageModifierProduit : UserControl
     {
         DBGrid5.AutoGenerateColumns = false;
         DBGrid5.BringToFront();
+        foreach (DataGridViewColumn col in DBGrid5.Columns)
+        {
+            if (string.IsNullOrWhiteSpace(col.HeaderText))
+                col.Visible = false;
+        }
+
+        // Hide read-only summary overlay (Panel59) so edit tabs (edprodp) and bottom action buttons are always visible
+        Panel59.Visible = false;
+        p9.Resize += (_, _) => LayoutLeftEditPanel();
+        this.Resize += (_, _) => LayoutRightGrid();
+        LayoutLeftEditPanel();
+        LayoutRightGrid();
 
         VisibleChanged += async (_, _) =>
         {
@@ -48,12 +60,53 @@ public partial class PageModifierProduit : UserControl
             if (_current != null)
                 BarcodeListEditorForm.OpenForProduct(_current.Idref, _current.Desi, FindForm());
         };
+        AdvMetroButton44.Visible = true;
+        AdvMetroButton44.Enabled = true;
+        AdvMetroButton44.Click += (_, _) => OpenBarcodePrintForCurrent();
+        AdvMetroButton43.Click += (_, _) => OpenBarcodePrintForCurrent();
 
         AdvGlowButton20.Click += (_, _) => ChoosePhoto();
         AdvGlowButton82.Click += async (_, _) => await SaveCurrentAsync();
         BitBtn6.Click += async (_, _) => await SaveCurrentAsync();
         BitBtn10.Click += async (_, _) => await DeleteCurrentAsync();
         BitBtn34.Click += (_, _) => ClearFields();
+    }
+
+    private void LayoutLeftEditPanel()
+    {
+        int btnY = Math.Max(420, p9.Height - 54);
+        int btnH = 46;
+        int gap = 6;
+        int totalW = Math.Max(300, p9.Width - 12);
+        int wEach = (totalW - gap * 2) / 3;
+
+        AdvGlowButton82.Location = new Point(6, btnY);
+        AdvGlowButton82.Size = new Size(wEach, btnH);
+        BitBtn34.Location = new Point(6 + wEach + gap, btnY);
+        BitBtn34.Size = new Size(wEach, btnH);
+        BitBtn10.Location = new Point(6 + (wEach + gap) * 2, btnY);
+        BitBtn10.Size = new Size(totalW - (wEach + gap) * 2, btnH);
+        BitBtn10.Visible = true;
+        BitBtn10.BringToFront();
+
+        int availH = Math.Max(260, btnY - edprodp.Top - 8);
+        edprodp.Size = new Size(Math.Max(400, p9.Width - 4), availH);
+    }
+
+    private void LayoutRightGrid()
+    {
+        if (DBGrid5.Parent == null) return;
+        int rightW = Math.Max(320, DBGrid5.Parent.ClientSize.Width - DBGrid5.Left - 8);
+        int rightH = Math.Max(240, DBGrid5.Parent.ClientSize.Height - DBGrid5.Top - 8);
+        DBGrid5.Size = new Size(rightW, rightH);
+    }
+
+    private void OpenBarcodePrintForCurrent()
+    {
+        if (_current == null) return;
+        using var dlg = new BarcodeTicketPrintForm();
+        dlg.LoadProduct(_current);
+        dlg.ShowDialog(FindForm());
     }
 
     private async Task RefreshPageAsync()
@@ -88,8 +141,12 @@ public partial class PageModifierProduit : UserControl
     {
         try
         {
-            var rows = await _productRepo.GetAllAsync(Edit151.Text, AdvLUEdit153.Text);
-            DBGrid5.DataSource = rows.ToList();
+            var rows = (await _productRepo.GetAllAsync(Edit151.Text, AdvLUEdit153.Text)).ToList();
+            DBGrid5.DataSource = rows;
+            if (rows.Count > 0)
+                LoadProductIntoFields(rows[0]);
+            else
+                ClearFields();
         }
         catch { }
     }
@@ -97,6 +154,11 @@ public partial class PageModifierProduit : UserControl
     private void LoadProductIntoFields(Product p)
     {
         _current = p;
+        AdvGlowButton82.Enabled = true;
+        BitBtn34.Enabled = true;
+        BitBtn6.Enabled = true;
+        BitBtn10.Enabled = true;
+        BitBtn10.Visible = true;
         Edit150.Text = p.Idref;
         Edit150.ReadOnly = true;
         AdvLUEdit25.Text = p.Barcod;
@@ -213,6 +275,10 @@ public partial class PageModifierProduit : UserControl
     private void ClearFields()
     {
         _current = null;
+        AdvGlowButton82.Enabled = false;
+        BitBtn34.Enabled = false;
+        BitBtn6.Enabled = false;
+        BitBtn10.Enabled = false;
         Edit150.Text = string.Empty;
         AdvLUEdit25.Text = string.Empty;
         AdvLUEdit46.Text = string.Empty;
