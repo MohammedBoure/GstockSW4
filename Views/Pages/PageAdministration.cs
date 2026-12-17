@@ -44,6 +44,26 @@ public partial class PageAdministration : UserControl
         AdvMetroButton18.Click += (_, _) => PickUserForEdit();
         AdvGlowButton3.Click += async (_, _) => await UpdateUserAsync();
         AdvGlowButton12.Click += async (_, _) => await DeleteUserAsync();
+
+        var btnHwMcp = new Button
+        {
+            Text = "Matériel POS, Balance & MCP...",
+            Location = new Point(16, 8),
+            Size = new Size(215, 28),
+            BackColor = Color.FromArgb(30, 92, 148),
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat,
+            Font = UiFontStore.GetFont("Segoe UI", 8.5f, FontStyle.Bold),
+            Cursor = Cursors.Hand
+        };
+        btnHwMcp.FlatAppearance.BorderSize = 0;
+        btnHwMcp.Click += (_, _) =>
+        {
+            using var dlg = new HardwareAndMcpSettingsForm();
+            dlg.ShowDialog(FindForm());
+        };
+        Controls.Add(btnHwMcp);
+        btnHwMcp.BringToFront();
     }
 
     public async Task LoadCompanyAsync()

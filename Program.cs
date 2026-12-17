@@ -54,6 +54,11 @@ internal static class Program
             return VerifyNetworkAsync().GetAwaiter().GetResult();
         }
 
+        if (args.Any(a => string.Equals(a, "--verify-hardware", StringComparison.OrdinalIgnoreCase)))
+        {
+            return VerifyHardwareAsync().GetAwaiter().GetResult();
+        }
+
         int bridgeIdx = Array.FindIndex(args, a => string.Equals(a, "--mcp-bridge-test", StringComparison.OrdinalIgnoreCase));
         if (bridgeIdx >= 0 && bridgeIdx + 1 < args.Length)
         {
@@ -145,6 +150,7 @@ internal static class Program
             using (var f = new GStockSW4.Views.Dialogs.SplashScreenForm()) { verifiedForms++; }
             using (var f = new GStockSW4.Views.Dialogs.SuccessMessageForm()) { verifiedForms++; }
             using (var f = new GStockSW4.Views.Dialogs.NetworkConfigForm()) { verifiedForms++; }
+            using (var f = new GStockSW4.Views.Dialogs.HardwareAndMcpSettingsForm()) { verifiedForms++; }
             Console.WriteLine($"UI_VERIFY_OK: MainForm + 27 Pages + {verifiedForms - 1} Forms/Dialogs instantiated.");
             return 0;
         }
@@ -987,6 +993,89 @@ internal static class Program
         }
     }
 
+    private static async Task<int> VerifyHardwareAsync()
+    {
+        var tempHw = Path.Combine(Path.GetTempPath(), $"gstock_hw_{Guid.NewGuid():N}.json");
+        var tempPlu = Path.Combine(Path.GetTempPath(), $"gstock_plu_{Guid.NewGuid():N}.txt");
+        try
+        {
+            // 1. EAN-13 generation & validation
+            var ean13 = BarcodeRenderer.GenerateEan13("613", "000123");
+            if (!BarcodeRenderer.IsValidEan13(ean13))
+                throw new InvalidOperationException($"Generated EAN-13 invalid: {ean13}");
+
+            // 2. Render all 3 ticket sizes with EAN-13, Code-128, Code-39
+            foreach (var size in new[] { TicketSize.Small4x2, TicketSize.Medium5x3, TicketSize.Large58x43 })
+            {
+                foreach (var sym in new[] { BarcodeSymbology.Ean13, BarcodeSymbology.Code128, BarcodeSymbology.Code39 })
+                {
+                    using var bmp = BarcodeRenderer.RenderTicketBitmap(
+                        "PRODUIT TEST", sym == BarcodeSymbology.Ean13 ? ean13 : "GS4-ITEM-01", 195m,
+                        size, 10f, true, StringAlignment.Center, "Sucre, Eau", "EXP: 12/2027", sym);
+                    if (bmp.Width < 200 || bmp.Height < 100)
+                        throw new InvalidOperationException($"Invalid ticket bitmap for {size}/{sym}");
+                }
+            }
+
+            // 3. Scale EAN-13 barcode parser (weight & price)
+            var w12 = "200001201500";
+            var wCode = w12 + BarcodeRenderer.ComputeEan13CheckDigit(w12);
+            if (!GStockSW4.Services.Hardware.ScaleBarcodeParser.TryParse(wCode, null, out var wRes) ||
+                wRes.IsPriceEncoded || Math.Abs((wRes.WeightKg ?? 0) - 1.5) > 0.001 || wRes.PluTrimmed != "12")
+            {
+                throw new InvalidOperationException($"Scale weight barcode parse failed: {wCode}");
+            }
+
+            var p12 = "220004502500";
+            var pCode = p12 + BarcodeRenderer.ComputeEan13CheckDigit(p12);
+            if (!GStockSW4.Services.Hardware.ScaleBarcodeParser.TryParse(pCode, null, out var pRes) ||
+                !pRes.IsPriceEncoded || pRes.EncodedPrice != 25.00m || pRes.PluTrimmed != "45")
+            {
+                throw new InvalidOperationException($"Scale price barcode parse failed: {pCode}");
+            }
+
+            // 4. HardwareSettings save/load roundtrip
+            var hw = new GStockSW4.Services.Hardware.HardwareSettings
+            {
+                PosPaperWidthMm = 58,
+                PosUseRawEscPos = true,
+                CashDrawerAutoOpenOnPosSale = true,
+                ScaleIpAddress = "192.168.1.99"
+            };
+            GStockSW4.Services.Hardware.HardwareSettings.Save(hw, tempHw);
+            var hwLoaded = GStockSW4.Services.Hardware.HardwareSettings.Load(tempHw);
+            if (hwLoaded.PosPaperWidthMm != 58 || !hwLoaded.PosUseRawEscPos || hwLoaded.ScaleIpAddress != "192.168.1.99")
+                throw new InvalidOperationException("HardwareSettings roundtrip failed.");
+
+            // 5. ESC/POS drawer kick & receipt bytes + AclasSDK status + PLU export
+            var drawerBytes = GStockSW4.Services.Hardware.RawPrinterService.BuildCashDrawerPulseBytes();
+            if (drawerBytes.Length != 5 || drawerBytes[0] != 0x1B || drawerBytes[1] != 0x70)
+                throw new InvalidOperationException("Cash drawer pulse bytes invalid.");
+
+            var escPos = GStockSW4.Services.Hardware.RawPrinterService.BuildEscPosReceiptBytes(
+                new PosDocument { Ref = "0001/26", DateF = DateTime.Today, Tim = "12:00:00", Raison = "CLIENT", Mont = 250m, Vers = 250m },
+                [new PosLine { Nbr = 1, Nomp = "Article", Pv = 125m, Qv = 2, Mont = 250m }],
+                null, 80, openDrawer: true);
+            if (escPos.Length < 40) throw new InvalidOperationException("ESC/POS receipt payload too short.");
+
+            var sdk = GStockSW4.Services.Hardware.AclasScaleService.GetSdkStatus();
+            if (!sdk.DllPresent || !sdk.IniPresent)
+                throw new InvalidOperationException($"AclasSDK files missing: {sdk.Summary}");
+
+            var prods = await new ProductRepository().GetAllAsync();
+            GStockSW4.Services.Hardware.AclasScaleService.ExportAclasPluFile(prods, tempPlu);
+            if (!File.Exists(tempPlu)) throw new InvalidOperationException("Aclas PLU export file not created.");
+
+            Console.WriteLine($"HARDWARE_VERIFY_OK: Ean13={ean13}, ScaleWeight={wRes.WeightKg:0.000}kg, ScalePrice={pRes.EncodedPrice:0.00}, EscPosBytes={escPos.Length}, AclasDll={sdk.DllArchitecture}");
+            return 0;
+        }
+        finally
+        {
+            if (File.Exists(tempHw)) File.Delete(tempHw);
+            if (File.Exists(tempPlu)) File.Delete(tempPlu);
+        }
+    }
+
     private static void RegisterAllForms()
     {
         var nav = NavigationService.Instance;
@@ -1053,5 +1142,6 @@ internal static class Program
         nav.RegisterFormFactory("SuccessMessageForm", () => new GStockSW4.Views.Dialogs.SuccessMessageForm());
         nav.RegisterFormFactory("ActivationForm", () => new GStockSW4.Views.Dialogs.ActivationForm());
         nav.RegisterFormFactory("NetworkConfigForm", () => new GStockSW4.Views.Dialogs.NetworkConfigForm());
+        nav.RegisterFormFactory("HardwareAndMcpSettingsForm", () => new GStockSW4.Views.Dialogs.HardwareAndMcpSettingsForm());
     }
 }

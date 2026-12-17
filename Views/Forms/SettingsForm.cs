@@ -1,3 +1,4 @@
+using System.Drawing;
 using System.Globalization;
 using System.Windows.Forms;
 using GStockSW4.Data;
@@ -28,6 +29,26 @@ public partial class SettingsForm : Form
             MessageBox.Show("Action protégée : utilisez l'outil d'administration SQL pour réinitialiser la base.", "Sécurité", MessageBoxButtons.OK, MessageBoxIcon.Information);
         AdvGlowButton1.Click += (_, _) =>
             MessageBox.Show("Action protégée : utilisez l'outil d'administration SQL pour réinitialiser la base.", "Sécurité", MessageBoxButtons.OK, MessageBoxIcon.Information);
+
+        var btnHwMcp = new Button
+        {
+            Text = "Matériel POS & MCP...",
+            Location = new Point(14, 10),
+            Size = new Size(168, 28),
+            BackColor = Color.FromArgb(30, 92, 148),
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat,
+            Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+            Cursor = Cursors.Hand
+        };
+        btnHwMcp.FlatAppearance.BorderSize = 0;
+        btnHwMcp.Click += (_, _) =>
+        {
+            using var dlg = new HardwareAndMcpSettingsForm();
+            dlg.ShowDialog(this);
+        };
+        Controls.Add(btnHwMcp);
+        btnHwMcp.BringToFront();
 
         KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) Close(); };
     }
