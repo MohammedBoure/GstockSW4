@@ -110,17 +110,49 @@ public class ChartPlaceholderControl : Panel
 }
 
 /// <summary>
-/// Placeholder panel for FastReport TfrxPreview.
+/// Live report/label preview control replacing FastReport TfrxPreview.
 /// </summary>
 public class ReportPreviewPlaceholder : Panel
 {
+    private Image? _previewImage;
+
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Image? PreviewImage
+    {
+        get => _previewImage;
+        set
+        {
+            if (ReferenceEquals(_previewImage, value)) return;
+            _previewImage?.Dispose();
+            _previewImage = value;
+            Invalidate();
+        }
+    }
+
     public ReportPreviewPlaceholder()
     {
+        DoubleBuffered = true;
         BorderStyle = BorderStyle.FixedSingle;
-        BackColor = Color.FromArgb(238, 240, 244);
+        BackColor = Color.FromArgb(248, 250, 253);
         Paint += (_, e) =>
         {
-            TextRenderer.DrawText(e.Graphics, "Aperçu du rapport (FastReport)", Font, ClientRectangle, Color.Gray,
+            var g = e.Graphics;
+            if (_previewImage != null)
+            {
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.SmoothingMode = SmoothingMode.HighQuality;
+                var availW = Math.Max(10, ClientSize.Width - 10);
+                var availH = Math.Max(10, ClientSize.Height - 10);
+                float ratio = Math.Min((float)availW / _previewImage.Width, (float)availH / _previewImage.Height);
+                int w = Math.Max(1, (int)(_previewImage.Width * ratio));
+                int h = Math.Max(1, (int)(_previewImage.Height * ratio));
+                int x = (ClientSize.Width - w) / 2;
+                int y = (ClientSize.Height - h) / 2;
+                g.DrawImage(_previewImage, x, y, w, h);
+                return;
+            }
+
+            TextRenderer.DrawText(g, "Aperçu du ticket", Font, ClientRectangle, Color.Gray,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         };
     }

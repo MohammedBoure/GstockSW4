@@ -47,7 +47,8 @@ public partial class PageAjouterProduit : UserControl
         AdvMetroButton53.Click += async (_, _) => await AssignNextRefAsync();
         AdvMetroButton54.Click += (_, _) =>
         {
-            AdvLUEdit23.Text = string.IsNullOrWhiteSpace(Edit149.Text) ? DateTime.Now.ToString("yyMMddHHmm") : Edit149.Text.Trim();
+            var prefix = SessionService.Instance.Settings?.Cbcode;
+            AdvLUEdit23.Text = BarcodeRenderer.GenerateEan13(prefix, Edit149.Text);
         };
 
         AdvGlowButton17.Click += (_, _) => ChoosePhoto();

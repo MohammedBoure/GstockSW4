@@ -204,13 +204,18 @@ public static class PrintService
         float fontSize = 9f,
         bool bold = true,
         StringAlignment align = StringAlignment.Center,
-        IWin32Window? owner = null)
+        IWin32Window? owner = null,
+        string? composition = null,
+        string? fabExp = null,
+        BarcodeSymbology symbology = BarcodeSymbology.Auto,
+        float compositionFontSize = 8f,
+        bool directPrint = false)
     {
         var price = product.Pch > 0 ? product.Pch : product.Pu;
         using var bmp = BarcodeRenderer.RenderTicketBitmap(
             string.IsNullOrWhiteSpace(customTitle) ? product.Desi : customTitle,
             string.IsNullOrWhiteSpace(product.Barcod) ? product.Idref : product.Barcod,
-            price, size, fontSize, bold, align);
+            price, size, fontSize, bold, align, composition, fabExp, symbology, compositionFontSize);
 
         using var printDoc = new PrintDocument();
         printDoc.DocumentName = $"Ticket {product.Idref}";
@@ -222,6 +227,11 @@ public static class PrintService
             e.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
             e.Graphics.DrawImage(bmp, e.MarginBounds);
         };
+        if (directPrint)
+        {
+            printDoc.Print();
+            return;
+        }
         ShowPreviewDialog(printDoc, owner);
     }
 
