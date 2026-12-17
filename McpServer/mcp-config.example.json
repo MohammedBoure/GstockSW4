@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "gstock-sw4": {
+      "command": "C:\\Users\\moham\\Desktop\\GStockSW4\\McpServer\\GStockSW4.McpServer\\bin\\Release\\net10.0-windows\\GStockSW4.McpServer.exe",
+      "args": []
+    }
+  }
+}

@@ -10,7 +10,7 @@
     <RootNamespace>GStockSW4</RootNamespace>
     <AssemblyName>GStockSW4</AssemblyName>
     <ApplicationIcon>Assets\gstock.ico</ApplicationIcon>
-    <DefaultItemExcludes>$(DefaultItemExcludes);Installer\**;dist\**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Installer\**;dist\**;McpServer\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>

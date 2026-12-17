@@ -199,6 +199,8 @@ public partial class MainForm : Form
         {
             if (!IsHeadlessTestMode)
             {
+                AgentBridgeService.Instance.Start(this);
+
                 var netCfg = DatabaseSettings.LoadConfig();
                 if (netCfg.Role == NetworkRole.Server)
                     LanDiscoveryService.Instance.StartServerBeacon(netCfg);
@@ -214,6 +216,7 @@ public partial class MainForm : Form
 
         FormClosed += (_, _) =>
         {
+            AgentBridgeService.Instance.Stop();
             _networkHealthTimer.Stop();
             _networkHealthTimer.Dispose();
             LanDiscoveryService.Instance.StopServerBeacon();
@@ -291,6 +294,10 @@ public partial class MainForm : Form
             : "Licence expirée";
         ApplySessionState();
     }
+
+    public string CurrentPageKey => AdvOfficePager2.SelectedPage?.PageKey ?? string.Empty;
+    public Control? CurrentPageContent => AdvOfficePager2.SelectedPage?.Controls.Cast<Control>().FirstOrDefault();
+    public string CurrentRibbonKey => ctrl_Menu.SelectedPage?.PageKey ?? string.Empty;
 
     public void SelectRibbonAndPage(int ribbonIndex, string pageKey)
     {

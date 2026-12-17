@@ -9,3 +9,5 @@ Installer/.staging/
 Installer/GStockSW4.Setup/bin/
 Installer/GStockSW4.Setup/obj/
 Installer/GStockSW4.Setup/Embedded/payload.zip
+McpServer/GStockSW4.McpServer/bin/
+McpServer/GStockSW4.McpServer/obj/

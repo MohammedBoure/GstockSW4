@@ -54,6 +54,27 @@ internal static class Program
             return VerifyNetworkAsync().GetAwaiter().GetResult();
         }
 
+        int bridgeIdx = Array.FindIndex(args, a => string.Equals(a, "--mcp-bridge-test", StringComparison.OrdinalIgnoreCase));
+        if (bridgeIdx >= 0 && bridgeIdx + 1 < args.Length)
+        {
+            var pipeName = args[bridgeIdx + 1];
+            MainForm.IsHeadlessTestMode = true;
+            using var main = new MainForm();
+            main.WindowState = FormWindowState.Normal;
+            main.StartPosition = FormStartPosition.Manual;
+            main.Location = new Point(-32000, -32000);
+            main.Size = new Size(1280, 740);
+            AgentBridgeService.Instance.Start(main, pipeName);
+            main.Shown += (_, _) =>
+            {
+                Console.WriteLine($"BRIDGE_READY:{pipeName}");
+                Console.Out.Flush();
+            };
+            Application.Run(main);
+            AgentBridgeService.Instance.Stop();
+            return 0;
+        }
+
         if (args.Any(a => string.Equals(a, "--verify-ui", StringComparison.OrdinalIgnoreCase)))
         {
             MainForm.IsHeadlessTestMode = true;

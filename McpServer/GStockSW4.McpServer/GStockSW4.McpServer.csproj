@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>GStockSW4.McpServer</AssemblyName>
+    <RootNamespace>GStockSW4.McpServer</RootNamespace>
+    <ApplicationIcon>..\..\Assets\gstock.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\GStockSW4.csproj" />
+  </ItemGroup>
+
+</Project>

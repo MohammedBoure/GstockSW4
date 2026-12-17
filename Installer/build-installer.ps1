@@ -41,6 +41,15 @@ Write-Host "[1/4] Publication de GStockSW4 ($Configuration, win-x64)..." -Foregr
 dotnet publish $AppCsproj -c $Configuration -r win-x64 --self-contained true -p:PublishReadyToRun=false -p:IncludeNativeLibrariesForSelfExtract=true -o $StagingDir
 if ($LASTEXITCODE -ne 0) { throw "Echec de publication de GStockSW4." }
 
+# Publish GStockSW4.McpServer (Single-File self-contained) into staging\McpServer if present
+$McpCsproj = Join-Path $RepoRoot "McpServer\GStockSW4.McpServer\GStockSW4.McpServer.csproj"
+$StagedMcpDir = Join-Path $StagingDir "McpServer"
+if (Test-Path $McpCsproj) {
+    Write-Host "      Publication de GStockSW4.McpServer ($Configuration, win-x64)..." -ForegroundColor Yellow
+    dotnet publish $McpCsproj -c $Configuration -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishReadyToRun=false -o $StagedMcpDir
+    if ($LASTEXITCODE -ne 0) { throw "Echec de publication de GStockSW4.McpServer." }
+}
+
 # Remove PDB files from payload to keep installer compact
 Get-ChildItem $StagingDir -Filter "*.pdb" -Recurse | Remove-Item -Force -ErrorAction SilentlyContinue
 

@@ -12,3 +12,5 @@ Application services and configuration for navigation, LAN database settings, di
 - `HardwareIdService.cs`: Deterministic Windows hardware fingerprint generator (`XXXX-XXXX-XXXX-XXXX`).
 - `LicenseCrypto.cs`: Public-key-only ECDSA P-256 verification for `GS4-` activation keys.
 - `LicenseService.cs`: Singleton trial and activation state evaluator bound to `MainForm` and `ActivationForm`.
+- `AgentUiController.cs`: Thread-safe UI navigation, control inspection/value setting/clicking, grid reading, and screenshot controller for `MainForm` and open secondary forms.
+- `AgentBridgeService.cs`: Local `NamedPipeServerStream` (`GStockSW4.AgentBridge.v1`, `CurrentUserOnly`) exposing `AgentUiController` to `GStockSW4.McpServer`.
