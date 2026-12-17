@@ -1,9 +1,11 @@
 using System.ComponentModel;
+using System.Drawing;
 using System.Globalization;
 using System.Windows.Forms;
 using GStockSW4.Data;
 using GStockSW4.Models;
 using GStockSW4.Services;
+using GStockSW4.Services.Hardware;
 using GStockSW4.Views.Dialogs;
 using GStockSW4.Views.Forms;
 
@@ -32,7 +34,25 @@ public partial class PageAjouterCommande : UserControl
     {
         DBGrid1.AutoGenerateColumns = false;
         DBGrid4.AutoGenerateColumns = false;
+        DBGrid4.Enabled = true;
         DBGrid4.DataSource = _cart;
+        foreach (DataGridViewColumn col in DBGrid1.Columns)
+            if (string.IsNullOrWhiteSpace(col.HeaderText)) col.Visible = false;
+        foreach (DataGridViewColumn col in DBGrid4.Columns)
+            if (string.IsNullOrWhiteSpace(col.HeaderText)) col.Visible = false;
+
+        // Hide floating add/edit overlays and dock SplitView1 cleanly to Left of p2
+        SplitView1.Dock = DockStyle.Left;
+        p100.Dock = DockStyle.Left;
+        p2.BringToFront();
+        RzPanel1.Visible = false;
+        Panel1.Visible = false;
+        p4.Resize += (_, _) => LayoutGridsSideBySide();
+        LayoutGridsSideBySide();
+
+        rmscheck.Text = "Remise";
+        tvacheck.Text = "TVA";
+        tmbcheck.Text = "Timbre";
 
         LUCombo8.Items.Clear();
         LUCombo8.Items.AddRange(["bon", "Facture", "Proforma", "Avoire"]);
@@ -49,6 +69,16 @@ public partial class PageAjouterCommande : UserControl
         };
 
         AdvLUEdit159.TextChanged += async (_, _) => await RefreshStockAsync();
+        AdvLUEdit159.KeyDown += async (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                await ScanBarcodeIntoCartAsync(AdvLUEdit159.Text);
+                AdvLUEdit159.Text = string.Empty;
+                AdvLUEdit159.Focus();
+            }
+        };
         Edit38.TextChanged += async (_, _) => await RefreshStockAsync();
         AdvLUEdit72.TextChanged += async (_, _) => await RefreshStockAsync();
 
@@ -394,12 +424,81 @@ public partial class PageAjouterCommande : UserControl
             Vers = ParseDec(Edit22.Text)
         };
 
-        var created = await _salesRepo.CreateAsync(doc, _cart.ToList(), SessionService.Instance.CurrentUser?.Nom ?? "ADMIN");
+        var cartCopy = _cart.ToList();
+        var created = await _salesRepo.CreateAsync(doc, cartCopy, SessionService.Instance.CurrentUser?.Nom ?? "ADMIN");
         SuccessMessageForm.ShowMessage($"Document {created.Typ} N° {created.Ref} enregistré.", FindForm());
+        if (QuestionMessageForm.Ask($"Voulez-vous imprimer / prévisualiser {created.Typ} N° {created.Ref} ?", FindForm()) == DialogResult.Yes)
+        {
+            PrintService.PrintSaleDocument(created, cartCopy, owner: FindForm());
+        }
 
         ClearCart();
         await LoadClientAsync(nclient);
         await RefreshStockAndRefAsync();
+    }
+
+    private void LayoutGridsSideBySide()
+    {
+        if (p4.Width < 200 || p4.Height < 120) return;
+        int halfW = (p4.Width - 10) / 2;
+        int gridH = Math.Max(100, p4.Height - 78);
+        DBGrid1.Location = new Point(2, 24);
+        DBGrid1.Size = new Size(halfW, gridH);
+        DBGrid4.Location = new Point(halfW + 6, 24);
+        DBGrid4.Size = new Size(p4.Width - halfW - 8, gridH);
+        DBGrid1.BringToFront();
+        DBGrid4.BringToFront();
+    }
+
+    private async Task ScanBarcodeIntoCartAsync(string rawCode)
+    {
+        var clean = (rawCode ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(clean)) return;
+
+        double scannedQty = 1;
+        decimal? overridePrice = null;
+        Product? prod = await _prodRepo.GetByBarcodeAsync(clean) ?? await _prodRepo.GetByRefAsync(clean);
+
+        if (prod == null && ScaleBarcodeParser.TryParse(clean, null, out var scaleRes))
+        {
+            prod = await _prodRepo.GetByRefAsync(scaleRes.PluTrimmed)
+                ?? await _prodRepo.GetByRefAsync(scaleRes.PluPadded5)
+                ?? await _prodRepo.GetByBarcodeAsync(scaleRes.PluPadded5);
+            if (scaleRes.WeightKg.HasValue && scaleRes.WeightKg.Value > 0)
+                scannedQty = scaleRes.WeightKg.Value;
+            else if (scaleRes.EncodedPrice.HasValue)
+                overridePrice = scaleRes.EncodedPrice.Value;
+        }
+
+        if (prod == null) return;
+        _selectedStockProduct = prod;
+        decimal pv = overridePrice ?? (prod.Pch > 0 ? prod.Pch : prod.Pu);
+        short qu = prod.Qu > 0 ? prod.Qu : (short)1;
+        decimal amount = overridePrice.HasValue
+            ? overridePrice.Value
+            : StockHelper.ComputeLineAmount(pv, scannedQty, 0, qu, 0);
+        decimal profit = Math.Round((pv - prod.Pa) * StockHelper.EffectiveQty(scannedQty, 0, qu), 2);
+
+        _cart.Add(new SaleLine
+        {
+            Nbr = (short)(_cart.Count + 1),
+            Idref = prod.Idref,
+            Nomp = prod.Desi,
+            Pv = pv,
+            Pa = prod.Pa,
+            Qv = scannedQty,
+            Uv = 0,
+            Mt = (double)amount,
+            Mont = amount,
+            Profi = profit,
+            Pv1 = prod.Pu,
+            Pv2 = prod.Pch,
+            Unim = prod.Mesu,
+            Typ = _docType,
+            Dat = DateTimePicker1.Value.Date
+        });
+        ReindexCart();
+        RecalculateTotals();
     }
 
     private void ClearCart()

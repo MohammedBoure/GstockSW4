@@ -45,6 +45,32 @@ public partial class PageAchat : UserControl
         };
 
         AdvLUEdit180.TextChanged += async (_, _) => await RefreshStockAsync();
+        AdvLUEdit180.KeyDown += async (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                var code = (AdvLUEdit180.Text ?? string.Empty).Trim();
+                if (!string.IsNullOrEmpty(code))
+                {
+                    var prod = await _prodRepo.GetByBarcodeAsync(code) ?? await _prodRepo.GetByRefAsync(code);
+                    if (prod != null)
+                    {
+                        _selectedProduct = prod;
+                        Edit95.Text = prod.Idref;
+                        AdvLUEdit52.Text = prod.Barcod;
+                        Edit96.Text = "1";
+                        AdvLUEdit93.Text = "0";
+                        Edit97.Text = prod.Pa.ToString("0.00", CultureInfo.InvariantCulture);
+                        AdvLUEdit147.Text = prod.Pu.ToString("0.00", CultureInfo.InvariantCulture);
+                        AdvLUEdit148.Text = prod.Pch.ToString("0.00", CultureInfo.InvariantCulture);
+                        AddLineToCart();
+                    }
+                    AdvLUEdit180.Text = string.Empty;
+                    AdvLUEdit180.Focus();
+                }
+            }
+        };
         AdvLUEdit181.TextChanged += async (_, _) => await RefreshStockAsync();
         Edit91.TextChanged += async (_, _) => await RefreshStockAsync();
 

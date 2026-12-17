@@ -2,8 +2,10 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Printing;
 using System.IO;
+using System.Text;
 using System.Windows.Forms;
 using GStockSW4.Models;
+using GStockSW4.Services.Hardware;
 
 namespace GStockSW4.Services;
 
@@ -25,46 +27,75 @@ public sealed class PrintOptions
 }
 
 /// <summary>
-/// Unified GDI+ document printing and preview engine matching GStock reports, invoices, POS receipts, catalogs, and barcode tickets.
+/// Unified GDI+ multi-page document printing and preview engine matching GStock invoices,
+/// POS thermal receipts (80mm/58mm + ESC/POS), catalogs, delivery bordereaux, and barcode tickets.
 /// </summary>
 public static class PrintService
 {
     public sealed record PrintableLine(int Index, string Ref, string Designation, decimal Price, double Qty, double Units, decimal Total);
 
-    public static void PrintSaleDocument(SaleDocument doc, IReadOnlyList<SaleLine> lines, PrintOptions? options = null, IWin32Window? owner = null)
+    public static void PrintSaleDocument(
+        SaleDocument doc,
+        IReadOnlyList<SaleLine> lines,
+        PrintOptions? options = null,
+        IWin32Window? owner = null,
+        bool directPrint = false)
     {
         var opts = options ?? PrintOptions.FromSettings(SessionService.Instance.Settings);
         opts.DocumentTitle = string.IsNullOrWhiteSpace(opts.DocumentTitle) ? doc.Typ.ToUpperInvariant() : opts.DocumentTitle;
         var items = lines.Select(l => new PrintableLine(l.Nbr, l.Idref, l.Nomp, l.Pv, l.Qv, l.Uv, l.Mont)).ToList();
+        var hw = HardwareSettings.Load();
 
-        ShowDocumentPreview(
+        ShowPaginatedDocument(
             $"{opts.DocumentTitle} N° {doc.Ref}",
             opts,
-            (g, bounds) => DrawTabularDocument(
-                g, bounds, opts,
-                opts.DocumentTitle, doc.Ref, doc.DateF,
-                opts.ArabicMode ? "الزبون" : "Client", doc.Raison,
-                items,
-                doc.Mont, doc.Rms, doc.Tva, doc.Ttc, doc.Vers, doc.Rest),
-            owner);
+            hw.DocumentPrinterName,
+            opts.DocumentTitle,
+            doc.Ref,
+            doc.DateF,
+            opts.ArabicMode ? "الزبون" : "Client",
+            doc.Raison,
+            items,
+            doc.Mont,
+            doc.Rms,
+            doc.Tva,
+            doc.Ttc,
+            doc.Vers,
+            doc.Rest,
+            owner,
+            directPrint);
     }
 
-    public static void PrintPurchaseDocument(PurchaseDocument doc, IReadOnlyList<PurchaseLine> lines, PrintOptions? options = null, IWin32Window? owner = null)
+    public static void PrintPurchaseDocument(
+        PurchaseDocument doc,
+        IReadOnlyList<PurchaseLine> lines,
+        PrintOptions? options = null,
+        IWin32Window? owner = null,
+        bool directPrint = false)
     {
         var opts = options ?? PrintOptions.FromSettings(SessionService.Instance.Settings);
         opts.DocumentTitle = string.IsNullOrWhiteSpace(opts.DocumentTitle) ? $"ACHAT {doc.Typ.ToUpperInvariant()}" : opts.DocumentTitle;
         var items = lines.Select(l => new PrintableLine(l.Nbr, l.Idref, l.Nomp, l.Pe, l.Qe, l.Ue, l.Mont)).ToList();
+        var hw = HardwareSettings.Load();
 
-        ShowDocumentPreview(
+        ShowPaginatedDocument(
             $"{opts.DocumentTitle} N° {doc.Ref}",
             opts,
-            (g, bounds) => DrawTabularDocument(
-                g, bounds, opts,
-                opts.DocumentTitle, doc.Ref, doc.DateR,
-                opts.ArabicMode ? "المورد" : "Fournisseur", doc.Raison,
-                items,
-                doc.Mont, doc.Rms, doc.Tva, doc.Ttc, doc.Vers, doc.Rest),
-            owner);
+            hw.DocumentPrinterName,
+            opts.DocumentTitle,
+            doc.Ref,
+            doc.DateR,
+            opts.ArabicMode ? "المورد" : "Fournisseur",
+            doc.Raison,
+            items,
+            doc.Mont,
+            doc.Rms,
+            doc.Tva,
+            doc.Ttc,
+            doc.Vers,
+            doc.Rest,
+            owner,
+            directPrint);
     }
 
     public static void PrintTruckSlip(
@@ -72,7 +103,8 @@ public static class PrintService
         IReadOnlyList<TruckChargeLine> charges,
         IReadOnlyList<TruckReturnLine>? returns = null,
         bool isReturnSlip = false,
-        IWin32Window? owner = null)
+        IWin32Window? owner = null,
+        bool directPrint = false)
     {
         var opts = PrintOptions.FromSettings(SessionService.Instance.Settings);
         var title = isReturnSlip ? "FICHE DE RETOUR CAMION" : "BON DE CHARGEMENT CAMION";
@@ -80,31 +112,62 @@ public static class PrintService
             ? returns.Select(r => new PrintableLine(r.Nbrr, r.Idref, r.Nompr, r.Pr, r.Qr, r.Ur, r.Montr)).ToList()
             : charges.Select(c => new PrintableLine(c.Nbrc, c.Idref, c.Nompc, c.Pc, c.Qc, c.Uc, c.Montc)).ToList();
         var total = items.Sum(x => x.Total);
+        var hw = HardwareSettings.Load();
 
-        ShowDocumentPreview(
+        ShowPaginatedDocument(
             $"{title} N° {doc.Ref}",
             opts,
-            (g, bounds) => DrawTabularDocument(
-                g, bounds, opts,
-                title, doc.Ref, isReturnSlip ? (doc.DateFr ?? doc.DateFc) : doc.DateFc,
-                "Chauffeur / Camion", $"{doc.Driver} ({doc.Matricule})",
-                items,
-                total, 0m, 0m, total, doc.Vers, doc.Rest),
-            owner);
+            hw.DocumentPrinterName,
+            title,
+            doc.Ref,
+            isReturnSlip ? (doc.DateFr ?? doc.DateFc) : doc.DateFc,
+            "Chauffeur / Camion",
+            $"{doc.Driver} ({doc.Matricule})",
+            items,
+            total,
+            0m,
+            0m,
+            total,
+            doc.Vers,
+            doc.Rest,
+            owner,
+            directPrint);
     }
 
-    public static void PrintPosReceipt(PosDocument doc, IReadOnlyList<PosLine> lines, IWin32Window? owner = null)
+    public static void PrintPosReceipt(PosDocument doc, IReadOnlyList<PosLine> lines, IWin32Window? owner = null, bool directPrint = false)
     {
-        var pageHeight = Math.Max(420, 260 + lines.Count * 24);
+        var hw = HardwareSettings.Load();
+        if (directPrint && hw.PosUseRawEscPos)
+        {
+            var prn = RawPrinterService.ResolvePrinterName(hw.PosPrinterName);
+            if (!string.IsNullOrWhiteSpace(prn))
+            {
+                var escBytes = RawPrinterService.BuildEscPosReceiptBytes(
+                    doc, lines, SessionService.Instance.Company, hw.PosPaperWidthMm,
+                    openDrawer: hw.CashDrawerEnabled && hw.CashDrawerAutoOpenOnPosSale);
+                RawPrinterService.SendRawBytes(prn, escBytes, $"Ticket {doc.Ref}");
+                return;
+            }
+        }
+
+        int paperW = hw.PosPaperWidthMm == 58 ? 226 : 315;
+        var pageHeight = Math.Max(440, 310 + lines.Count * 24);
         using var printDoc = new PrintDocument();
         printDoc.DocumentName = $"Ticket {doc.Ref}";
-        printDoc.DefaultPageSettings.PaperSize = new PaperSize("Ticket80mm", 315, pageHeight);
-        printDoc.DefaultPageSettings.Margins = new Margins(8, 8, 8, 8);
+        if (!string.IsNullOrWhiteSpace(hw.PosPrinterName))
+            printDoc.PrinterSettings.PrinterName = hw.PosPrinterName;
+        printDoc.DefaultPageSettings.PaperSize = new PaperSize($"Ticket{hw.PosPaperWidthMm}mm", paperW, pageHeight);
+        printDoc.DefaultPageSettings.Margins = new Margins(6, 6, 8, 8);
         printDoc.PrintPage += (_, e) =>
         {
             if (e.Graphics != null)
-                DrawPosTicket(e.Graphics, new Rectangle(8, 8, 299, pageHeight - 16), doc, lines);
+                DrawPosTicket(e.Graphics, new Rectangle(6, 8, paperW - 12, pageHeight - 16), doc, lines);
         };
+        if (directPrint)
+        {
+            printDoc.Print();
+            return;
+        }
         ShowPreviewDialog(printDoc, owner);
     }
 
@@ -117,84 +180,97 @@ public static class PrintService
         IWin32Window? owner = null)
     {
         var opts = PrintOptions.FromSettings(SessionService.Instance.Settings);
-        ShowDocumentPreview(
-            title,
-            opts,
-            (g, bounds) =>
+        var hw = HardwareSettings.Load();
+        int lineIdx = 0;
+        int pageNum = 0;
+
+        using var printDoc = BuildPrintDocument(title, opts, hw.DocumentPrinterName);
+        printDoc.PrintPage += (_, e) =>
+        {
+            if (e.Graphics == null) return;
+            pageNum++;
+            var g = e.Graphics;
+            var bounds = (RectangleF)e.MarginBounds;
+            using var titleFont = new Font("Arial", 13f, FontStyle.Bold);
+            using var hdrFont = new Font("Arial", 9f, FontStyle.Bold);
+            using var rowFont = new Font("Arial", 8.5f, FontStyle.Regular);
+            using var pen = new Pen(Color.LightGray);
+
+            float y = bounds.Top;
+            g.DrawString(title, titleFont, Brushes.Black, bounds.Left, y);
+            y += 26f;
+            g.DrawString($"Date: {DateTime.Now:dd/MM/yyyy HH:mm}   Articles: {products.Count}   Page {pageNum}", rowFont, Brushes.DimGray, bounds.Left, y);
+            y += 22f;
+
+            g.FillRectangle(Brushes.SteelBlue, bounds.Left, y, bounds.Width, 24);
+            g.DrawString("Réf.", hdrFont, Brushes.White, bounds.Left + 6, y + 5);
+            g.DrawString("Désignation", hdrFont, Brushes.White, bounds.Left + 85, y + 5);
+            if (showWholesale) g.DrawString("Gros", hdrFont, Brushes.White, bounds.Left + bounds.Width * 0.58f, y + 5);
+            if (showDetail) g.DrawString("Détail", hdrFont, Brushes.White, bounds.Left + bounds.Width * 0.72f, y + 5);
+            if (showStock) g.DrawString("Qté", hdrFont, Brushes.White, bounds.Left + bounds.Width * 0.88f, y + 5);
+            y += 26f;
+
+            while (lineIdx < products.Count && y + 22f <= bounds.Bottom - 16f)
             {
-                using var titleFont = new Font("Arial", 14f, FontStyle.Bold);
-                using var hdrFont = new Font("Arial", 9f, FontStyle.Bold);
-                using var rowFont = new Font("Arial", 8.5f, FontStyle.Regular);
-                using var pen = new Pen(Color.LightGray);
+                var p = products[lineIdx++];
+                g.DrawString(p.Idref, rowFont, Brushes.Black, bounds.Left + 6, y + 3);
+                g.DrawString(p.Desi, rowFont, Brushes.Black, new RectangleF(bounds.Left + 85, y + 3, bounds.Width * 0.44f, 18));
+                if (showWholesale) g.DrawString($"{p.Pu:0.00}", rowFont, Brushes.Black, bounds.Left + bounds.Width * 0.58f, y + 3);
+                if (showDetail) g.DrawString($"{p.Pch:0.00}", rowFont, Brushes.Black, bounds.Left + bounds.Width * 0.72f, y + 3);
+                if (showStock) g.DrawString($"{p.Qt:0.##}", rowFont, Brushes.Black, bounds.Left + bounds.Width * 0.88f, y + 3);
+                y += 20f;
+                g.DrawLine(pen, bounds.Left, y, bounds.Right, y);
+            }
 
-                float y = bounds.Top;
-                g.DrawString(title, titleFont, Brushes.Black, bounds.Left, y);
-                y += 30f;
-                g.DrawString($"Date: {DateTime.Now:dd/MM/yyyy HH:mm}   Articles: {products.Count}", rowFont, Brushes.DimGray, bounds.Left, y);
-                y += 22f;
+            e.HasMorePages = lineIdx < products.Count;
+            if (!e.HasMorePages) { lineIdx = 0; pageNum = 0; }
+        };
 
-                g.FillRectangle(Brushes.SteelBlue, bounds.Left, y, bounds.Width, 24);
-                g.DrawString("Réf.", hdrFont, Brushes.White, bounds.Left + 6, y + 5);
-                g.DrawString("Désignation", hdrFont, Brushes.White, bounds.Left + 85, y + 5);
-                if (showWholesale) g.DrawString("Gros", hdrFont, Brushes.White, bounds.Left + bounds.Width * 0.58f, y + 5);
-                if (showDetail) g.DrawString("Détail", hdrFont, Brushes.White, bounds.Left + bounds.Width * 0.72f, y + 5);
-                if (showStock) g.DrawString("Qté", hdrFont, Brushes.White, bounds.Left + bounds.Width * 0.88f, y + 5);
-                y += 26f;
-
-                foreach (var p in products.Take(38))
-                {
-                    g.DrawString(p.Idref, rowFont, Brushes.Black, bounds.Left + 6, y + 3);
-                    g.DrawString(p.Desi, rowFont, Brushes.Black, new RectangleF(bounds.Left + 85, y + 3, bounds.Width * 0.44f, 18));
-                    if (showWholesale) g.DrawString($"{p.Pu:0.00}", rowFont, Brushes.Black, bounds.Left + bounds.Width * 0.58f, y + 3);
-                    if (showDetail) g.DrawString($"{p.Pch:0.00}", rowFont, Brushes.Black, bounds.Left + bounds.Width * 0.72f, y + 3);
-                    if (showStock) g.DrawString($"{p.Qt:0.##}", rowFont, Brushes.Black, bounds.Left + bounds.Width * 0.88f, y + 3);
-                    y += 20f;
-                    g.DrawLine(pen, bounds.Left, y, bounds.Right, y);
-                }
-            },
-            owner);
+        ShowPreviewDialog(printDoc, owner);
     }
 
     public static void PrintDeliveryBordereau(IReadOnlyList<SaleDocument> docs, IWin32Window? owner = null)
     {
         var opts = PrintOptions.FromSettings(SessionService.Instance.Settings);
-        ShowDocumentPreview(
-            "Bordereau d'envoi",
-            opts,
-            (g, bounds) =>
+        var hw = HardwareSettings.Load();
+        using var printDoc = BuildPrintDocument("Bordereau d'envoi", opts, hw.DocumentPrinterName);
+        printDoc.PrintPage += (_, e) =>
+        {
+            if (e.Graphics == null) return;
+            var g = e.Graphics;
+            var bounds = (RectangleF)e.MarginBounds;
+            using var titleFont = new Font("Arial", 14f, FontStyle.Bold);
+            using var hdrFont = new Font("Arial", 9f, FontStyle.Bold);
+            using var rowFont = new Font("Arial", 8.5f, FontStyle.Regular);
+            using var pen = new Pen(Color.LightGray);
+
+            float y = bounds.Top;
+            g.DrawString("BORDEREAU D'ENVOI", titleFont, Brushes.Black, bounds.Left, y);
+            y += 28f;
+            g.DrawString($"Date: {DateTime.Today:dd/MM/yyyy}   Documents: {docs.Count}", rowFont, Brushes.DimGray, bounds.Left, y);
+            y += 24f;
+
+            g.FillRectangle(Brushes.SteelBlue, bounds.Left, y, bounds.Width, 24);
+            g.DrawString("Réf.", hdrFont, Brushes.White, bounds.Left + 6, y + 5);
+            g.DrawString("Client", hdrFont, Brushes.White, bounds.Left + 110, y + 5);
+            g.DrawString("Articles", hdrFont, Brushes.White, bounds.Left + bounds.Width * 0.65f, y + 5);
+            g.DrawString("Montant", hdrFont, Brushes.White, bounds.Left + bounds.Width * 0.80f, y + 5);
+            y += 26f;
+
+            foreach (var d in docs.Take(35))
             {
-                using var titleFont = new Font("Arial", 14f, FontStyle.Bold);
-                using var hdrFont = new Font("Arial", 9f, FontStyle.Bold);
-                using var rowFont = new Font("Arial", 8.5f, FontStyle.Regular);
-                using var pen = new Pen(Color.LightGray);
+                g.DrawString(d.Ref, rowFont, Brushes.Black, bounds.Left + 6, y + 3);
+                g.DrawString(d.Raison, rowFont, Brushes.Black, bounds.Left + 110, y + 3);
+                g.DrawString(d.Nbr.ToString(), rowFont, Brushes.Black, bounds.Left + bounds.Width * 0.65f, y + 3);
+                g.DrawString($"{d.Ttc:0.00}", rowFont, Brushes.Black, bounds.Left + bounds.Width * 0.80f, y + 3);
+                y += 20f;
+                g.DrawLine(pen, bounds.Left, y, bounds.Right, y);
+            }
 
-                float y = bounds.Top;
-                g.DrawString("BORDEREAU D'ENVOI", titleFont, Brushes.Black, bounds.Left, y);
-                y += 28f;
-                g.DrawString($"Date: {DateTime.Today:dd/MM/yyyy}   Documents: {docs.Count}", rowFont, Brushes.DimGray, bounds.Left, y);
-                y += 24f;
-
-                g.FillRectangle(Brushes.SteelBlue, bounds.Left, y, bounds.Width, 24);
-                g.DrawString("Réf.", hdrFont, Brushes.White, bounds.Left + 6, y + 5);
-                g.DrawString("Client", hdrFont, Brushes.White, bounds.Left + 110, y + 5);
-                g.DrawString("Articles", hdrFont, Brushes.White, bounds.Left + bounds.Width * 0.65f, y + 5);
-                g.DrawString("Montant", hdrFont, Brushes.White, bounds.Left + bounds.Width * 0.80f, y + 5);
-                y += 26f;
-
-                foreach (var d in docs.Take(35))
-                {
-                    g.DrawString(d.Ref, rowFont, Brushes.Black, bounds.Left + 6, y + 3);
-                    g.DrawString(d.Raison, rowFont, Brushes.Black, bounds.Left + 110, y + 3);
-                    g.DrawString(d.Nbr.ToString(), rowFont, Brushes.Black, bounds.Left + bounds.Width * 0.65f, y + 3);
-                    g.DrawString($"{d.Ttc:0.00}", rowFont, Brushes.Black, bounds.Left + bounds.Width * 0.80f, y + 3);
-                    y += 20f;
-                    g.DrawLine(pen, bounds.Left, y, bounds.Right, y);
-                }
-
-                y += 12f;
-                g.DrawString($"TOTAL GÉNÉRAL : {docs.Sum(x => x.Ttc):0.00} DA", hdrFont, Brushes.Black, bounds.Left + bounds.Width * 0.58f, y);
-            },
-            owner);
+            y += 12f;
+            g.DrawString($"TOTAL GÉNÉRAL : {docs.Sum(x => x.Ttc):0.00} DA", hdrFont, Brushes.Black, bounds.Left + bounds.Width * 0.58f, y);
+        };
+        ShowPreviewDialog(printDoc, owner);
     }
 
     public static void PrintBarcodeTicket(
@@ -211,6 +287,10 @@ public static class PrintService
         float compositionFontSize = 8f,
         bool directPrint = false)
     {
+        var hw = HardwareSettings.Load();
+        if (symbology == BarcodeSymbology.Auto && Enum.TryParse<BarcodeSymbology>(hw.BarcodeDefaultSymbology, true, out var parsedSym))
+            symbology = parsedSym;
+
         var price = product.Pch > 0 ? product.Pch : product.Pu;
         using var bmp = BarcodeRenderer.RenderTicketBitmap(
             string.IsNullOrWhiteSpace(customTitle) ? product.Desi : customTitle,
@@ -219,6 +299,8 @@ public static class PrintService
 
         using var printDoc = new PrintDocument();
         printDoc.DocumentName = $"Ticket {product.Idref}";
+        if (!string.IsNullOrWhiteSpace(hw.BarcodePrinterName))
+            printDoc.PrinterSettings.PrinterName = hw.BarcodePrinterName;
         printDoc.DefaultPageSettings.PaperSize = new PaperSize("BarcodeTicket", Math.Max(160, bmp.Width / 2), Math.Max(90, bmp.Height / 2));
         printDoc.DefaultPageSettings.Margins = new Margins(4, 4, 4, 4);
         printDoc.PrintPage += (_, e) =>
@@ -245,17 +327,17 @@ public static class PrintService
         using var g = Graphics.FromImage(bmp);
         g.Clear(Color.White);
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        DrawTabularDocument(
+        DrawTabularDocumentPage(
             g, new RectangleF(40, 40, 720, 1020), opts,
             opts.DocumentTitle, doc.Ref, doc.DateF,
             opts.ArabicMode ? "الزبون" : "Client", doc.Raison,
-            items, doc.Mont, doc.Rms, doc.Tva, doc.Ttc, doc.Vers, doc.Rest);
+            items, 0, doc.Mont, doc.Rms, doc.Tva, doc.Ttc, doc.Vers, doc.Rest, 1);
         return bmp;
     }
 
     public static Bitmap RenderPosTicketBitmap(PosDocument doc, IReadOnlyList<PosLine> lines)
     {
-        var h = Math.Max(380, 240 + lines.Count * 22);
+        var h = Math.Max(420, 290 + lines.Count * 22);
         var bmp = new Bitmap(320, h);
         using var g = Graphics.FromImage(bmp);
         g.Clear(Color.White);
@@ -263,10 +345,10 @@ public static class PrintService
         return bmp;
     }
 
-    private static void DrawTabularDocument(
-        Graphics g,
-        RectangleF bounds,
+    private static void ShowPaginatedDocument(
+        string docName,
         PrintOptions opts,
+        string? preferredPrinter,
         string docTitle,
         string docRef,
         DateTime docDate,
@@ -278,13 +360,59 @@ public static class PrintService
         decimal tva,
         decimal ttc,
         decimal vers,
-        decimal rest)
+        decimal rest,
+        IWin32Window? owner,
+        bool directPrint)
+    {
+        int startIndex = 0;
+        int pageNum = 0;
+        using var printDoc = BuildPrintDocument(docName, opts, preferredPrinter);
+        printDoc.PrintPage += (_, e) =>
+        {
+            if (e.Graphics == null) return;
+            pageNum++;
+            int nextIndex = DrawTabularDocumentPage(
+                e.Graphics, e.MarginBounds, opts,
+                docTitle, docRef, docDate, partyLabel, partyName,
+                lines, startIndex, ht, rms, tva, ttc, vers, rest, pageNum);
+            e.HasMorePages = nextIndex < lines.Count;
+            startIndex = e.HasMorePages ? nextIndex : 0;
+            if (!e.HasMorePages) pageNum = 0;
+        };
+
+        if (directPrint)
+        {
+            printDoc.Print();
+            return;
+        }
+        ShowPreviewDialog(printDoc, owner);
+    }
+
+    private static int DrawTabularDocumentPage(
+        Graphics g,
+        RectangleF bounds,
+        PrintOptions opts,
+        string docTitle,
+        string docRef,
+        DateTime docDate,
+        string partyLabel,
+        string partyName,
+        IReadOnlyList<PrintableLine> lines,
+        int startIndex,
+        decimal ht,
+        decimal rms,
+        decimal tva,
+        decimal ttc,
+        decimal vers,
+        decimal rest,
+        int pageNum)
     {
         var company = SessionService.Instance.Company;
-        using var h1Font = new Font("Arial", 14f, FontStyle.Bold);
+        using var h1Font = new Font("Arial", 13.5f, FontStyle.Bold);
         using var h2Font = new Font("Arial", 11f, FontStyle.Bold);
-        using var bodyFont = new Font("Arial", 9f, FontStyle.Regular);
-        using var boldFont = new Font("Arial", 9f, FontStyle.Bold);
+        using var bodyFont = new Font("Arial", 8.5f, FontStyle.Regular);
+        using var boldFont = new Font("Arial", 8.5f, FontStyle.Bold);
+        using var smallFont = new Font("Arial", 7.8f, FontStyle.Regular);
         using var pen = new Pen(Color.FromArgb(200, 210, 220), 1f);
 
         float y = bounds.Top;
@@ -299,22 +427,32 @@ public static class PrintService
             catch { }
         }
 
-        var textX = opts.ShowLogo ? bounds.Left + 74 : bounds.Left;
+        var textX = opts.ShowLogo && company?.Photo?.Length > 0 ? bounds.Left + 74 : bounds.Left;
         g.DrawString(string.IsNullOrWhiteSpace(company?.Nom) ? "GStock Entreprise" : company.Nom, h1Font, Brushes.Black, textX, y);
-        g.DrawString(company?.Adr ?? string.Empty, bodyFont, Brushes.DimGray, textX, y + 24);
-        g.DrawString($"Tél: {company?.Tel ?? "-"}   RC: {company?.Rc ?? "-"}", bodyFont, Brushes.DimGray, textX, y + 40);
+        g.DrawString(company?.Adr ?? string.Empty, bodyFont, Brushes.DimGray, textX, y + 22);
+        g.DrawString($"Tél: {company?.Tel ?? "-"}   RC: {company?.Rc ?? "-"}", smallFont, Brushes.DimGray, textX, y + 37);
+        g.DrawString($"MF/NIF: {company?.Mf ?? "-"}   AI: {company?.Nart ?? "-"}   NIS: {company?.Nis ?? "-"}", smallFont, Brushes.DimGray, textX, y + 50);
 
-        var titleRect = new RectangleF(bounds.Right - 240, y, 240, 62);
+        var titleRect = new RectangleF(bounds.Right - 235, y, 235, 64);
         g.DrawRectangle(pen, titleRect.X, titleRect.Y, titleRect.Width, titleRect.Height);
         g.DrawString(docTitle, h2Font, Brushes.Navy, titleRect.X + 8, titleRect.Y + 6);
         g.DrawString($"N° : {docRef}", boldFont, Brushes.Black, titleRect.X + 8, titleRect.Y + 26);
-        g.DrawString($"Date : {docDate:dd/MM/yyyy}", bodyFont, Brushes.Black, titleRect.X + 8, titleRect.Y + 42);
+        g.DrawString($"Date : {docDate:dd/MM/yyyy}", bodyFont, Brushes.Black, titleRect.X + 8, titleRect.Y + 43);
 
-        y += 78f;
+        y += 74f;
         g.DrawLine(pen, bounds.Left, y, bounds.Right, y);
-        y += 8f;
-        g.DrawString($"{partyLabel} : {partyName}", boldFont, Brushes.Black, bounds.Left, y);
-        y += 26f;
+        y += 6f;
+
+        if (opts.ArabicMode)
+        {
+            using var rtlFmt = new StringFormat(StringFormatFlags.DirectionRightToLeft);
+            g.DrawString($"{partyLabel} : {partyName}", boldFont, Brushes.Black, new RectangleF(bounds.Left, y, bounds.Width, 20), rtlFmt);
+        }
+        else
+        {
+            g.DrawString($"{partyLabel} : {partyName}", boldFont, Brushes.Black, bounds.Left, y);
+        }
+        y += 24f;
 
         g.FillRectangle(Brushes.SteelBlue, bounds.Left, y, bounds.Width, 24);
         g.DrawString("N°", boldFont, Brushes.White, bounds.Left + 5, y + 5);
@@ -326,8 +464,11 @@ public static class PrintService
         g.DrawString(opts.ArabicMode ? "المبلغ" : "Montant", boldFont, Brushes.White, bounds.Left + bounds.Width * 0.87f, y + 5);
         y += 26f;
 
-        foreach (var l in lines.Take(28))
+        float footerReserve = 148f;
+        int idx = startIndex;
+        while (idx < lines.Count && y + 22f <= bounds.Bottom - footerReserve)
         {
+            var l = lines[idx++];
             g.DrawString(l.Index.ToString(), bodyFont, Brushes.Black, bounds.Left + 5, y + 3);
             g.DrawString(l.Designation, bodyFont, Brushes.Black, new RectangleF(bounds.Left + 38, y + 3, bounds.Width * 0.48f, 18));
             g.DrawString($"{l.Qty:0.##}", bodyFont, Brushes.Black, bounds.Left + bounds.Width * 0.56f, y + 3);
@@ -339,29 +480,46 @@ public static class PrintService
             g.DrawLine(pen, bounds.Left, y, bounds.Right, y);
         }
 
-        y += 14f;
-        var sumX = bounds.Right - 230;
-        g.DrawString($"Montant HT  : {ht:0.00} DA", bodyFont, Brushes.Black, sumX, y); y += 18f;
-        if (rms > 0) { g.DrawString($"Remise      : {rms:0.00} DA", bodyFont, Brushes.Black, sumX, y); y += 18f; }
-        if (tva > 0) { g.DrawString($"TVA         : {tva:0.00} DA", bodyFont, Brushes.Black, sumX, y); y += 18f; }
-        g.DrawString($"Net à Payer : {ttc:0.00} DA", h2Font, Brushes.Navy, sumX, y); y += 22f;
-        g.DrawString($"Versé / Rest: {vers:0.00} / {rest:0.00} DA", boldFont, Brushes.DimGray, sumX, y);
+        if (idx >= lines.Count)
+        {
+            y += 12f;
+            var sumX = bounds.Right - 235;
+            g.DrawString($"Montant HT  : {ht:0.00} DA", bodyFont, Brushes.Black, sumX, y); y += 17f;
+            if (rms > 0) { g.DrawString($"Remise      : {rms:0.00} DA", bodyFont, Brushes.Black, sumX, y); y += 17f; }
+            if (tva > 0) { g.DrawString($"TVA         : {tva:0.00} DA", bodyFont, Brushes.Black, sumX, y); y += 17f; }
+            g.DrawString($"Net à Payer : {ttc:0.00} DA", h2Font, Brushes.Navy, sumX, y); y += 20f;
+            g.DrawString($"Versé / Rest: {vers:0.00} / {rest:0.00} DA", boldFont, Brushes.DimGray, sumX, y); y += 22f;
+
+            var words = AmountToWordsHelper.ToFrenchDinars(ttc);
+            g.DrawString($"Arrêté la présente pièce à la somme de : {words}", boldFont, Brushes.Black,
+                new RectangleF(bounds.Left, y, bounds.Width, 34));
+        }
+
+        g.DrawString($"Page {pageNum}", smallFont, Brushes.Gray, bounds.Right - 60, bounds.Bottom - 14);
+        return idx;
     }
 
     private static void DrawPosTicket(Graphics g, RectangleF bounds, PosDocument doc, IReadOnlyList<PosLine> lines)
     {
         var company = SessionService.Instance.Company;
-        using var titleFont = new Font("Arial", 10.5f, FontStyle.Bold);
-        using var subFont = new Font("Consolas", 8f, FontStyle.Regular);
-        using var boldSub = new Font("Consolas", 8.5f, FontStyle.Bold);
+        bool narrow = bounds.Width < 250;
+        using var titleFont = new Font("Arial", narrow ? 9.5f : 10.5f, FontStyle.Bold);
+        using var subFont = new Font("Consolas", narrow ? 7.2f : 8f, FontStyle.Regular);
+        using var boldSub = new Font("Consolas", narrow ? 7.5f : 8.5f, FontStyle.Bold);
         using var center = new StringFormat { Alignment = StringAlignment.Center };
+        using var right = new StringFormat { Alignment = StringAlignment.Far };
         using var pen = new Pen(Color.Black, 1f) { DashStyle = DashStyle.Dash };
 
         float y = bounds.Top;
         g.DrawString(string.IsNullOrWhiteSpace(company?.Nom) ? "GSTOCK COMPTOIR" : company.Nom, titleFont, Brushes.Black, new RectangleF(bounds.Left, y, bounds.Width, 20), center);
         y += 20f;
-        g.DrawString($"Bon N° {doc.Ref}   {doc.DateF:dd/MM/yyyy} {doc.Tim}", subFont, Brushes.Black, new RectangleF(bounds.Left, y, bounds.Width, 16), center);
-        y += 18f;
+        if (!string.IsNullOrWhiteSpace(company?.Tel))
+        {
+            g.DrawString($"Tél: {company.Tel}", subFont, Brushes.Black, new RectangleF(bounds.Left, y, bounds.Width, 14), center);
+            y += 15f;
+        }
+        g.DrawString($"Bon N° {doc.Ref}  {doc.DateF:dd/MM/yyyy} {doc.Tim}", subFont, Brushes.Black, new RectangleF(bounds.Left, y, bounds.Width, 16), center);
+        y += 17f;
         g.DrawString($"Client: {doc.Raison}", subFont, Brushes.Black, bounds.Left, y);
         y += 16f;
         g.DrawLine(pen, bounds.Left, y, bounds.Right, y);
@@ -369,8 +527,9 @@ public static class PrintService
 
         foreach (var l in lines)
         {
-            g.DrawString($"{l.Nomp} ({l.Qv:0.##} x {l.Pv:0.00})", subFont, Brushes.Black, bounds.Left, y);
-            g.DrawString($"{l.Mont:0.00}", boldSub, Brushes.Black, bounds.Right - 65, y);
+            var leftText = $"{l.Nomp} ({l.Qv:0.##}x{l.Pv:0.00})";
+            g.DrawString(leftText, subFont, Brushes.Black, new RectangleF(bounds.Left, y, bounds.Width - 72, 16));
+            g.DrawString($"{l.Mont:0.00}", boldSub, Brushes.Black, new RectangleF(bounds.Right - 72, y, 72, 16), right);
             y += 18f;
         }
 
@@ -380,11 +539,22 @@ public static class PrintService
         g.DrawString($"TOTAL  : {doc.Mont:0.00} DA", titleFont, Brushes.Black, bounds.Left, y); y += 20f;
         if (doc.Rms > 0) { g.DrawString($"Remise : {doc.Rms:0.00} DA", subFont, Brushes.Black, bounds.Left, y); y += 16f; }
         g.DrawString($"Versé  : {doc.Vers:0.00} DA   Reste: {doc.Rest:0.00} DA", subFont, Brushes.Black, bounds.Left, y);
+        y += 22f;
+
+        if (!string.IsNullOrWhiteSpace(doc.Ref))
+        {
+            BarcodeRenderer.DrawBarcode(g, doc.Ref, new RectangleF(bounds.Left + 18, y, bounds.Width - 36, 34), BarcodeSymbology.Code128);
+            y += 38f;
+        }
+        g.DrawString("Merci de votre visite !", subFont, Brushes.DimGray, new RectangleF(bounds.Left, y, bounds.Width, 16), center);
     }
 
-    private static void ShowDocumentPreview(string docName, PrintOptions opts, Action<Graphics, RectangleF> drawPage, IWin32Window? owner)
+    private static PrintDocument BuildPrintDocument(string docName, PrintOptions opts, string? preferredPrinter)
     {
-        using var printDoc = new PrintDocument { DocumentName = docName };
+        var printDoc = new PrintDocument { DocumentName = docName };
+        if (!string.IsNullOrWhiteSpace(preferredPrinter))
+            printDoc.PrinterSettings.PrinterName = preferredPrinter;
+
         var kind = string.Equals(opts.PaperSize, "A5", StringComparison.OrdinalIgnoreCase) ? PaperKind.A5 : PaperKind.A4;
         foreach (PaperSize ps in printDoc.PrinterSettings.PaperSizes)
         {
@@ -394,14 +564,8 @@ public static class PrintService
                 break;
             }
         }
-
         printDoc.DefaultPageSettings.Margins = new Margins(36, 36, 36, 36);
-        printDoc.PrintPage += (_, e) =>
-        {
-            if (e.Graphics != null)
-                drawPage(e.Graphics, e.MarginBounds);
-        };
-        ShowPreviewDialog(printDoc, owner);
+        return printDoc;
     }
 
     private static void ShowPreviewDialog(PrintDocument doc, IWin32Window? owner)
@@ -414,5 +578,54 @@ public static class PrintService
             StartPosition = FormStartPosition.CenterParent
         };
         preview.ShowDialog(owner);
+    }
+}
+
+internal static class AmountToWordsHelper
+{
+    private static readonly string[] Units =
+        ["zéro", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf",
+         "dix", "onze", "douze", "treize", "quatorze", "quinze", "seize", "dix-sept", "dix-huit", "dix-neuf"];
+
+    private static readonly string[] Tens =
+        ["", "dix", "vingt", "trente", "quarante", "cinquante", "soixante", "soixante", "quatre-vingt", "quatre-vingt"];
+
+    public static string ToFrenchDinars(decimal amount)
+    {
+        long dinars = (long)Math.Truncate(Math.Abs(amount));
+        int centimes = (int)Math.Round((Math.Abs(amount) - dinars) * 100m);
+        var sb = new StringBuilder();
+        sb.Append(NumberToFrench(dinars)).Append(dinars <= 1 ? " Dinar Algérien" : " Dinars Algériens");
+        if (centimes > 0)
+            sb.Append(" et ").Append(NumberToFrench(centimes)).Append(centimes == 1 ? " Centime" : " Centimes");
+        return sb.ToString();
+    }
+
+    private static string NumberToFrench(long n)
+    {
+        if (n < 20) return Units[n];
+        if (n < 100)
+        {
+            long t = n / 10, u = n % 10;
+            if (t == 7 || t == 9) return $"{Tens[t]}-{(u == 1 && t == 7 ? "et-onze" : Units[10 + u])}";
+            if (u == 0) return t == 8 ? "quatre-vingts" : Tens[t];
+            if (u == 1 && t != 8) return $"{Tens[t]} et un";
+            return $"{Tens[t]}-{Units[u]}";
+        }
+        if (n < 1000)
+        {
+            long h = n / 100, r = n % 100;
+            var pfx = h == 1 ? "cent" : $"{Units[h]} cent" + (r == 0 ? "s" : "");
+            return r == 0 ? pfx : $"{pfx} {NumberToFrench(r)}";
+        }
+        if (n < 1_000_000)
+        {
+            long k = n / 1000, r = n % 1000;
+            var pfx = k == 1 ? "mille" : $"{NumberToFrench(k)} mille";
+            return r == 0 ? pfx : $"{pfx} {NumberToFrench(r)}";
+        }
+        long m = n / 1_000_000, rem = n % 1_000_000;
+        var mpfx = $"{NumberToFrench(m)} {(m == 1 ? "million" : "millions")}";
+        return rem == 0 ? mpfx : $"{mpfx} {NumberToFrench(rem)}";
     }
 }

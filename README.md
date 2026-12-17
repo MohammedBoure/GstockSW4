@@ -46,6 +46,7 @@ dotnet build .\McpServer\GStockSW4.McpServer\GStockSW4.McpServer.csproj -c Relea
 - `GStockSW4.sln` / `GStockSW4.csproj`: .NET 10 WinForms solution and project (`Microsoft.Data.SqlClient`, `Dapper`).
 - `Program.cs`: Application entry point supporting `--verify-layer1`..`--verify-layer5`, `--verify-license`, `--verify-network`, `--verify-ui`, and `--capture-screens`.
 - `Assets/`: App icon (`gstock.ico`), extracted UI images, bundled TTF fonts, and public ECDSA P-256 verification key (`license_public.pem`).
+- `Hardware/`: Bundled Aclas weighing-scale SDK (`AclasSDK.dll`, `AclasSDK.ini`).
 - `SQL/`: Bundled SQL Server initialization & migration scripts (`gstock.sql`..`gstockviews.sql`) used for fresh Server provisioning.
 - `Controls/`: Custom WinForms controls matching Delphi VCL/TMS components.
 - `Models/`: POCO models mapped to SQL Server `gstock` tables across all layers & licensing (`LicenseInfo`).

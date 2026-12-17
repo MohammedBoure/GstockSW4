@@ -5,6 +5,7 @@ using GStockSW4.Controls;
 using GStockSW4.Data;
 using GStockSW4.Models;
 using GStockSW4.Services;
+using GStockSW4.Services.Hardware;
 using GStockSW4.Views.Dialogs;
 
 namespace GStockSW4.Views.Forms;
@@ -34,6 +35,14 @@ public partial class PosCounterForm : Form
         DBGrid4.DataSource = _cart;
         DBGrid4.Visible = true;
         DBGrid4.BringToFront();
+        foreach (DataGridViewColumn col in DBGrid4.Columns)
+        {
+            if (string.IsNullOrWhiteSpace(col.HeaderText) ||
+                col.DataPropertyName is "Qt" or "Alert" or "qt" or "al")
+            {
+                col.Visible = false;
+            }
+        }
 
         DBAdvGrid2.AutoGenerateColumns = false;
         DBAdvGrid2.Visible = false;
@@ -79,6 +88,11 @@ public partial class PosCounterForm : Form
         AdvGlowButton2.Click += (_, _) => ClearCart();
         AdvGlowButton3.Click += async (_, _) => await CompleteSaleAsync();
         AdvGlowButton6.Click += (_, _) => Close();
+        AdvGlowButton9.Click += (_, _) => TriggerOpenCashDrawer();
+        AdvGlowButton5.Click += (_, _) => NavigationService.Instance.ShowModalForm("CashRegisterForm", this, true);
+        AdvGlowButton1.Click += (_, _) => AddMiscellaneousItem();
+        AdvGlowButton12.Click += (_, _) => ToggleAutoPrintFlag();
+        AdvGlowButton8.Click += (_, _) => UpdatePoleDisplay();
 
         AdvGlowButton19.Click += async (_, _) =>
         {
@@ -169,6 +183,22 @@ public partial class PosCounterForm : Form
                     RemoveSelectedCartLine();
                     e.Handled = true;
                     break;
+                case Keys.F6:
+                    TriggerOpenCashDrawer();
+                    e.Handled = true;
+                    break;
+                case Keys.F7:
+                    ToggleAutoPrintFlag();
+                    e.Handled = true;
+                    break;
+                case Keys.F9:
+                    NavigationService.Instance.ShowModalForm("CashRegisterForm", this, true);
+                    e.Handled = true;
+                    break;
+                case Keys.F10:
+                    AddMiscellaneousItem();
+                    e.Handled = true;
+                    break;
                 case Keys.F11:
                     await HoldCurrentSlipAsync();
                     e.Handled = true;
@@ -236,13 +266,25 @@ public partial class PosCounterForm : Form
         if (string.IsNullOrEmpty(clean)) return;
 
         var product = await _prodRepo.GetByBarcodeAsync(clean) ?? await _prodRepo.GetByRefAsync(clean);
-        if (product == null)
+        if (product != null)
         {
-            MessageBox.Show($"Produit introuvable : {clean}", "Comptoir", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            AddOrIncrementProduct(product);
             return;
         }
 
-        AddOrIncrementProduct(product);
+        if (ScaleBarcodeParser.TryParse(clean, null, out var scaleRes))
+        {
+            var scaleProd = await _prodRepo.GetByRefAsync(scaleRes.PluTrimmed)
+                ?? await _prodRepo.GetByRefAsync(scaleRes.PluPadded5)
+                ?? await _prodRepo.GetByBarcodeAsync(scaleRes.PluPadded5);
+            if (scaleProd != null)
+            {
+                AddOrIncrementProduct(scaleProd, scaleRes.WeightKg ?? 1, scaleRes.EncodedPrice);
+                return;
+            }
+        }
+
+        MessageBox.Show($"Produit introuvable : {clean}", "Comptoir", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
     private void PickProductFromList()
@@ -273,13 +315,15 @@ public partial class PosCounterForm : Form
         if (prod != null) AddOrIncrementProduct(prod);
     }
 
-    private void AddOrIncrementProduct(Product product)
+    private void AddOrIncrementProduct(Product product, double qty = 1, decimal? overrideTotal = null)
     {
-        var pv = product.Pu > 0 ? product.Pu : product.Pch;
-        var existing = _cart.FirstOrDefault(l => string.Equals(l.Idref, product.Idref, StringComparison.OrdinalIgnoreCase));
+        var pv = product.Pch > 0 ? product.Pch : product.Pu;
+        var existing = overrideTotal.HasValue
+            ? null
+            : _cart.FirstOrDefault(l => string.Equals(l.Idref, product.Idref, StringComparison.OrdinalIgnoreCase));
         if (existing != null)
         {
-            existing.Qv += 1;
+            existing.Qv += qty;
             existing.Mont = StockHelper.ComputeLineAmount(existing.Pv, existing.Qv, existing.Uv, product.Qu, existing.Rms);
             existing.Mt = (double)existing.Mont;
             existing.Profi = Math.Round((existing.Pv - existing.Pa) * StockHelper.EffectiveQty(existing.Qv, existing.Uv, product.Qu), 2);
@@ -287,20 +331,21 @@ public partial class PosCounterForm : Form
         }
         else
         {
-            var mont = StockHelper.ComputeLineAmount(pv, 1, 0, product.Qu);
+            var mont = overrideTotal ?? StockHelper.ComputeLineAmount(pv, qty, 0, product.Qu);
+            var effQty = StockHelper.EffectiveQty(qty, 0, product.Qu);
             _cart.Add(new PosLine
             {
                 Nbr = _cart.Count + 1,
                 Idref = product.Idref,
                 Nomp = product.Desi,
                 Cb = product.Barcod,
-                Pv = pv,
+                Pv = overrideTotal.HasValue && qty > 0 ? Math.Round(overrideTotal.Value / (decimal)qty, 2) : pv,
                 Pa = product.Pa,
-                Qv = 1,
+                Qv = qty,
                 Uv = 0,
                 Mt = (double)mont,
                 Mont = mont,
-                Profi = Math.Round(pv - product.Pa, 2),
+                Profi = Math.Round(mont - (product.Pa * effQty), 2),
                 Qt = product.Qt,
                 U = product.U,
                 Alert = product.Alert,
@@ -312,13 +357,14 @@ public partial class PosCounterForm : Form
         }
 
         GradientLabel1.Text = product.Desi;
-        GradientLabel5.Text = "1";
+        GradientLabel5.Text = qty.ToString("0.###", CultureInfo.InvariantCulture);
         GradientLabel6.Text = pv.ToString("0.00", CultureInfo.InvariantCulture);
         GradientLabel29.Text = product.Qt.ToString("0.##", CultureInfo.InvariantCulture);
         GradientLabel23.Text = pv.ToString("0.00", CultureInfo.InvariantCulture);
         GradientLabel30.Text = product.Pa.ToString("0.00", CultureInfo.InvariantCulture);
 
         RecalculateTotals();
+        UpdatePoleDisplay();
     }
 
     private void PreviewSelectedLine()
@@ -412,13 +458,56 @@ public partial class PosCounterForm : Form
             Tablnbr = GradientLabel18.Text == "------" ? "" : GradientLabel18.Text
         };
 
-        var saved = await _posRepo.CompleteSaleAsync(doc, _cart.ToList(), SessionService.Instance.CurrentUser?.Nom ?? "ADMIN", 1);
+        var cartSnapshot = _cart.ToList();
+        var saved = await _posRepo.CompleteSaleAsync(doc, cartSnapshot, SessionService.Instance.CurrentUser?.Nom ?? "ADMIN", 1);
+        var hw = HardwareSettings.Load();
+        if (hw.CashDrawerEnabled && hw.CashDrawerAutoOpenOnPosSale && !hw.PosUseRawEscPos)
+            RawPrinterService.OpenCashDrawer(string.IsNullOrWhiteSpace(hw.CashDrawerPrinterName) ? hw.PosPrinterName : hw.CashDrawerPrinterName);
+        if (hw.PosAutoPrintOnSale)
+            PrintService.PrintPosReceipt(saved, cartSnapshot, this, directPrint: true);
+
         SuccessMessageForm.ShowMessage($"Vente Comptoir N° {saved.Ref} validée ({saved.Mont:0.00} DA).", this);
 
         ClearCart();
         await RefreshRefAndFavoritesAsync();
         await RefreshRecentSalesAsync();
         barctxt.Focus();
+    }
+
+    private void TriggerOpenCashDrawer()
+    {
+        var hw = HardwareSettings.Load();
+        if (!hw.CashDrawerEnabled) return;
+        var prn = string.IsNullOrWhiteSpace(hw.CashDrawerPrinterName) ? hw.PosPrinterName : hw.CashDrawerPrinterName;
+        var (ok, msg) = RawPrinterService.OpenCashDrawer(prn);
+        if (!ok)
+            GradientLabel1.Text = msg;
+    }
+
+    private void ToggleAutoPrintFlag()
+    {
+        var hw = HardwareSettings.Load();
+        hw.PosAutoPrintOnSale = !hw.PosAutoPrintOnSale;
+        HardwareSettings.Save(hw);
+        AdvGlowButton12.Text = hw.PosAutoPrintOnSale ? "ON. (F7)" : "OFF. (F7)";
+    }
+
+    private void UpdatePoleDisplay()
+    {
+        var hw = HardwareSettings.Load();
+        if (!hw.PoleDisplayEnabled) return;
+        var top = GradientLabel1.Text == "------" ? "GSTOCK COMPTOIR" : GradientLabel1.Text;
+        SerialHardwareService.SendToPoleDisplay(hw.PoleDisplayComPort, top, $"Total: {GetNetPayable():0.00} DA");
+    }
+
+    private void AddMiscellaneousItem()
+    {
+        using var dlg = new DiscountEntryForm { BasePrice = 100m, Text = "Article Divers (Prix DA)" };
+        if (dlg.ShowDialog(this) == DialogResult.OK && dlg.DiscountAmount > 0m)
+        {
+            var div = new Product { Idref = "D", Desi = "DIVER", Pch = dlg.DiscountAmount, Pu = dlg.DiscountAmount, Pa = 0m, Qu = 1 };
+            AddOrIncrementProduct(div, 1, dlg.DiscountAmount);
+        }
     }
 
     private void ClearCart()

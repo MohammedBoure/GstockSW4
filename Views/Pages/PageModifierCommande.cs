@@ -1,6 +1,8 @@
 using System.ComponentModel;
+using System.Drawing;
 using System.Globalization;
 using System.Windows.Forms;
+using GStockSW4.Controls;
 using GStockSW4.Data;
 using GStockSW4.Models;
 using GStockSW4.Services;
@@ -26,11 +28,41 @@ public partial class PageModifierCommande : UserControl
 
     private void WireEvents()
     {
+        // Ensure SplitView2 (p7) docks cleanly on Left next to Fill panel (p8) without overlap
+        SplitView2.Dock = DockStyle.Left;
+        SplitView2.Width = 449;
+        p8.BringToFront();
+
         DBGrid3.AutoGenerateColumns = false;
         DBGrid6.AutoGenerateColumns = false;
         DBGrid6.DataSource = _lines;
         DBGrid3.Visible = true;
         DBGrid3.BringToFront();
+        foreach (DataGridViewColumn col in DBGrid3.Columns)
+            if (string.IsNullOrWhiteSpace(col.HeaderText)) col.Visible = false;
+        foreach (DataGridViewColumn col in DBGrid6.Columns)
+            if (string.IsNullOrWhiteSpace(col.HeaderText)) col.Visible = false;
+
+        var btnPrintDoc = new Button
+        {
+            Text = "Imprimer Document",
+            Location = new Point(10, 575),
+            Size = new Size(165, 32),
+            BackColor = Color.FromArgb(30, 92, 148),
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat,
+            Font = UiFontStore.GetFont("Segoe UI", 8.5f, FontStyle.Bold),
+            Cursor = Cursors.Hand
+        };
+        if (AdvLUEdit132.Width > 380) AdvLUEdit132.Width = 380;
+        btnPrintDoc.FlatAppearance.BorderSize = 0;
+        btnPrintDoc.Click += (_, _) =>
+        {
+            if (_currentDoc == null) return;
+            PrintService.PrintSaleDocument(_currentDoc, _lines.ToList(), owner: FindForm());
+        };
+        p7.Controls.Add(btnPrintDoc);
+        btnPrintDoc.BringToFront();
 
         LUCombo20.Items.Clear();
         LUCombo20.Items.AddRange(["bon", "Facture", "Proforma", "Avoire"]);

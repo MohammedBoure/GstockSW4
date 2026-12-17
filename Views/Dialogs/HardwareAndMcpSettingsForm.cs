@@ -66,7 +66,8 @@ public sealed class HardwareAndMcpSettingsForm : Form
             ForeColor = Color.White,
             Font = UiFontStore.GetFont("Segoe UI", 12f, FontStyle.Bold),
             Text = "   Configuration Matériel POS & Serveur MCP (Agents IA)",
-            TextAlign = ContentAlignment.MiddleLeft
+            TextAlign = ContentAlignment.MiddleLeft,
+            UseMnemonic = false
         });
         Controls.Add(header);
 

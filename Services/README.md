@@ -14,3 +14,4 @@ Application services and configuration for navigation, LAN database settings, di
 - `LicenseService.cs`: Singleton trial and activation state evaluator bound to `MainForm` and `ActivationForm`.
 - `AgentUiController.cs`: Thread-safe UI navigation, control inspection/value setting/clicking, grid reading, and screenshot controller for `MainForm` and open secondary forms.
 - `AgentBridgeService.cs`: Local `NamedPipeServerStream` (`GStockSW4.AgentBridge.v1`, `CurrentUserOnly`) exposing `AgentUiController` to `GStockSW4.McpServer`.
+- `Hardware/`: POS & peripheral hardware services (`HardwareSettings`, `ScaleBarcodeParser`, `RawPrinterService`, `AclasScaleService`, `SerialHardwareService`).
