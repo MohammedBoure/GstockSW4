@@ -21,6 +21,7 @@ public partial class ClientManagementForm : Form
 
     private void WireEvents()
     {
+        GradientLabel1.Text = "Montant Vers.";
         DBGrid1.AutoGenerateColumns = false;
         DBGrid2.AutoGenerateColumns = false;
 

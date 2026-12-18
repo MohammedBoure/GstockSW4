@@ -447,7 +447,13 @@ public sealed class AgentUiController
         if (!string.IsNullOrWhiteSpace(targetFormKey))
         {
             if (!_openForms.TryGetValue(targetFormKey, out var form) || form.IsDisposed)
-                throw new InvalidOperationException($"Formulaire '{targetFormKey}' non ouvert.");
+            {
+                form = Application.OpenForms.Cast<Form>()
+                    .LastOrDefault(f => !f.IsDisposed && f.Visible &&
+                        string.Equals(f.GetType().Name, targetFormKey, StringComparison.OrdinalIgnoreCase));
+                if (form == null)
+                    throw new InvalidOperationException($"Formulaire '{targetFormKey}' non ouvert.");
+            }
             return (targetFormKey, form);
         }
 

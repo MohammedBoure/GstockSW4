@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.IO;
+using System.Text.Json;
 using System.Windows.Forms;
 using GStockSW4.Controls;
 using GStockSW4.Data;
@@ -98,6 +100,11 @@ public partial class PosCounterForm : Form
         AdvMetroButton25.Click += (_, _) => PickProductFromList();
         AdvGlowButton14.Click += (_, _) => ApplyDiscountDialog();
         AdvGlowButton13.Click += (_, _) => RemoveSelectedCartLine();
+        AdvGlowButton10.Click += (_, _) => RemoveSelectedCartLine();
+        AdvMetroButton1.Click += (_, _) => StepSelectedLineQty(1);
+        AdvMetroButton2.Click += (_, _) => StepSelectedLineQty(-1);
+        AdvShapeButton3.Click += (_, _) => MoveGridSelection(-1);
+        AdvShapeButton2.Click += (_, _) => MoveGridSelection(1);
         AdvGlowButton2.Click += (_, _) => ClearCart();
         AdvGlowButton3.Click += async (_, _) => await CompleteSaleAsync();
         AdvGlowButton6.Click += (_, _) => Close();
@@ -121,7 +128,7 @@ public partial class PosCounterForm : Form
             if (DBAdvGrid2.Visible) DBAdvGrid2.BringToFront();
         };
 
-        AdvGlowButton17.Click += async (_, _) => await HoldCurrentSlipAsync();
+        AdvGlowButton17.Click += async (_, _) => await HoldOrRecallSlipAsync();
         AdvMetroButton14.Click += async (_, _) => await PickClientAsync();
         AdvMetroButton3.Click += (_, _) =>
         {
@@ -158,6 +165,11 @@ public partial class PosCounterForm : Form
             if (ToggleSwitch1.Checked)
                 AdvLUEdit48.Text = GetNetPayable().ToString("0.00", CultureInfo.InvariantCulture);
             else
+                AdvLUEdit48.Text = "0.00";
+        };
+        ToggleSwitch2.CheckedChanged += (_, _) =>
+        {
+            if (ToggleSwitch2.Checked)
                 AdvLUEdit48.Text = "0.00";
         };
 
@@ -213,7 +225,7 @@ public partial class PosCounterForm : Form
                     e.Handled = true;
                     break;
                 case Keys.F11:
-                    await HoldCurrentSlipAsync();
+                    await HoldOrRecallSlipAsync();
                     e.Handled = true;
                     break;
                 case Keys.Escape:
@@ -398,7 +410,39 @@ public partial class PosCounterForm : Form
         _cart.Remove(line);
         var i = 1;
         foreach (var l in _cart) l.Nbr = i++;
+        if (_cart.Count == 0) _remiseAmount = 0m;
         RecalculateTotals();
+        UpdatePoleDisplay();
+    }
+
+    private void StepSelectedLineQty(double delta)
+    {
+        if (DBGrid4.CurrentRow?.DataBoundItem is not PosLine line) return;
+        var nextQty = line.Qv + delta;
+        if (nextQty <= 0)
+        {
+            RemoveSelectedCartLine();
+            return;
+        }
+        line.Qv = nextQty;
+        line.Mont = StockHelper.ComputeLineAmount(line.Pv, line.Qv, line.Uv, 0, line.Rms);
+        line.Mt = (double)line.Mont;
+        line.Profi = Math.Round((line.Pv - line.Pa) * StockHelper.EffectiveQty(line.Qv, line.Uv, 0), 2);
+        DBGrid4.Refresh();
+        PreviewSelectedLine();
+        RecalculateTotals();
+        UpdatePoleDisplay();
+    }
+
+    private void MoveGridSelection(int delta)
+    {
+        if (DBGrid4.Rows.Count == 0) return;
+        int idx = DBGrid4.CurrentRow?.Index ?? 0;
+        int next = Math.Clamp(idx + delta, 0, DBGrid4.Rows.Count - 1);
+        DBGrid4.ClearSelection();
+        DBGrid4.CurrentCell = DBGrid4.Rows[next].Cells.Cast<DataGridViewCell>().First(c => c.Visible);
+        DBGrid4.Rows[next].Selected = true;
+        PreviewSelectedLine();
     }
 
     private void ApplyDiscountDialog()
@@ -435,18 +479,63 @@ public partial class PosCounterForm : Form
         }
     }
 
-    private async Task HoldCurrentSlipAsync()
+    private static string PendingSnapshotDir => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "GStockSW4", "PendingSlips");
+
+    private sealed record PendingCartSnapshot(string Nclient, decimal Remise, List<PosLine> Lines);
+
+    private async Task HoldOrRecallSlipAsync()
     {
-        if (_cart.Count == 0) return;
-        await _posRepo.HoldSlipAsync(new PendingSlip
+        if (_cart.Count > 0)
         {
-            NmrB = Edit6.Text,
-            Poste = "01",
-            Occup = $"{_cart.Count} articles ({GetNetPayable():0.00} DA)",
-            Nclient = _client.Nclient,
-            Typ = "Comptoir"
-        });
-        SuccessMessageForm.ShowMessage("Ticket mis en attente.", this);
+            var id = await _posRepo.HoldSlipAsync(new PendingSlip
+            {
+                NmrB = Edit6.Text,
+                Poste = "01",
+                Occup = $"{_cart.Count} art. ({GetNetPayable():0.00} DA)",
+                Nclient = _client.Nclient,
+                Typ = "Comptoir"
+            });
+
+            Directory.CreateDirectory(PendingSnapshotDir);
+            var snap = new PendingCartSnapshot(_client.Nclient, _remiseAmount, _cart.ToList());
+            await File.WriteAllTextAsync(
+                Path.Combine(PendingSnapshotDir, $"{id}.json"),
+                JsonSerializer.Serialize(snap));
+
+            ClearCart();
+            await LoadClientAsync("0001");
+            SuccessMessageForm.ShowMessage($"Ticket mis en attente (N° {id}).", this);
+            return;
+        }
+
+        using var dlg = new PendingListForm();
+        if (dlg.ShowDialog(this) != DialogResult.OK || dlg.SelectedSlip == null)
+            return;
+
+        var slip = dlg.SelectedSlip;
+        var snapPath = Path.Combine(PendingSnapshotDir, $"{slip.Id}.json");
+        if (File.Exists(snapPath))
+        {
+            var snap = JsonSerializer.Deserialize<PendingCartSnapshot>(await File.ReadAllTextAsync(snapPath));
+            if (snap != null)
+            {
+                _cart.Clear();
+                foreach (var l in snap.Lines) _cart.Add(l);
+                _remiseAmount = snap.Remise;
+                await LoadClientAsync(string.IsNullOrWhiteSpace(snap.Nclient) ? slip.Nclient : snap.Nclient);
+                RecalculateTotals();
+                UpdatePoleDisplay();
+            }
+            try { File.Delete(snapPath); } catch { }
+        }
+        else if (!string.IsNullOrWhiteSpace(slip.Nclient))
+        {
+            await LoadClientAsync(slip.Nclient);
+        }
+
+        await _posRepo.DeletePendingSlipAsync(slip.Id);
     }
 
     private async Task CompleteSaleAsync()
@@ -528,6 +617,7 @@ public partial class PosCounterForm : Form
     {
         _cart.Clear();
         _remiseAmount = 0m;
+        ToggleSwitch1.Checked = true;
         GradientLabel1.Text = "------";
         GradientLabel5.Text = "0";
         GradientLabel6.Text = "0.00";
