@@ -26,6 +26,9 @@
     <EmbeddedResource Include="..\..\Assets\Images\img_f6ad84e3910b.png">
       <LogicalName>GStockSW4.Setup.footer.png</LogicalName>
     </EmbeddedResource>
+    <EmbeddedResource Include="..\..\Assets\Images\img_4db5b2bf06d9.png">
+      <LogicalName>GStockSW4.Setup.close_x.png</LogicalName>
+    </EmbeddedResource>
     <EmbeddedResource Include="Embedded\payload.zip" Condition="Exists('Embedded\payload.zip')">
       <LogicalName>GStockSW4.Setup.payload.zip</LogicalName>
     </EmbeddedResource>

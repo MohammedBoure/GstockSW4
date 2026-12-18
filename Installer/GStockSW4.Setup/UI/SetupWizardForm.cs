@@ -1,6 +1,8 @@
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.IO;
 using System.Security.Cryptography;
 using System.Windows.Forms;
 using GStockSW4.Setup.Models;
@@ -9,513 +11,757 @@ using GStockSW4.Setup.Services;
 namespace GStockSW4.Setup.UI;
 
 /// <summary>
-/// Smart GStockSW4 Installer Wizard: auto-detects existing installs, local SQL Server,
-/// and LAN GStock servers, then executes the installation behind the GStock Splash progress window.
+/// Official step-by-step GStockSW4 Enterprise Installer Wizard matching the exact
+/// GStockSW4 native Delphi/TMS visual identity.
 /// </summary>
 public sealed class SetupWizardForm : Form
 {
+    private const int WmNclButtonDown = 0xA1;
+    private const int HtCaption = 0x2;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool ReleaseCapture();
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, int wParam, int lParam);
+
+    private static readonly string[] StepTitles =
+    [
+        "Bienvenue",
+        "Type & Dossier",
+        "SQL & Réseau LAN",
+        "Prêt à installer",
+        "Installation",
+        "Terminé"
+    ];
+
     private readonly ExistingInstallationInfo _existing;
     private readonly List<LocalSqlInstanceInfo> _localSql;
     private List<DiscoveredLanServer> _lanServers = [];
 
-    private readonly Label _lblDetectionBanner;
-    private readonly RadioButton _rbServer;
-    private readonly RadioButton _rbClient;
-    private readonly RadioButton _rbUpdate;
-    private readonly RadioButton _rbReconfig;
-    private readonly RadioButton _rbUninstall;
+    private readonly SetupSidebarPanel _sidebar;
+    private readonly Label _lblStepTitle;
+    private readonly Label _lblStepSubtitle;
+    private readonly Panel[] _stepPages = new Panel[6];
+    private int _stepIndex;
 
-    private readonly TextBox _txtInstallDir;
-    private readonly Button _btnBrowseDir;
+    // Step 0 (Welcome)
+    private Label _lblWelcomeSummary = null!;
+    private Label _lblDetectInstallVal = null!;
+    private Label _lblDetectSqlVal = null!;
+    private Label _lblDetectAdminVal = null!;
 
-    private readonly Panel _pnlServerOptions;
-    private readonly ComboBox _cmbLocalSql;
-    private readonly CheckBox _chkInitDb;
-    private readonly CheckBox _chkEnableLanShare;
-    private readonly TextBox _txtServerSqlUser;
-    private readonly TextBox _txtServerSqlPass;
-    private readonly Button _btnCopyCredentials;
+    // Step 1 (Mode & Directory)
+    private RadioButton _rbServer = null!;
+    private RadioButton _rbClient = null!;
+    private RadioButton _rbUpdate = null!;
+    private RadioButton _rbReconfig = null!;
+    private RadioButton _rbUninstall = null!;
+    private Label _lblModeHint = null!;
+    private SetupTextBox _txtInstallDir = null!;
+    private SetupGlowButton _btnBrowseDir = null!;
 
-    private readonly Panel _pnlClientOptions;
-    private readonly ListView _lvLanServers;
-    private readonly Button _btnRefreshLan;
-    private readonly TextBox _txtClientServer;
-    private readonly RadioButton _rbClientAuthSql;
-    private readonly RadioButton _rbClientAuthWin;
-    private readonly TextBox _txtClientUser;
-    private readonly TextBox _txtClientPass;
-    private readonly Button _btnTestClient;
-    private readonly Label _lblTestResult;
+    // Step 2 (SQL & LAN)
+    private Panel _pnlServerOptions = null!;
+    private ComboBox _cmbLocalSql = null!;
+    private CheckBox _chkInitDb = null!;
+    private CheckBox _chkEnableLanShare = null!;
+    private SetupTextBox _txtServerSqlUser = null!;
+    private SetupTextBox _txtServerSqlPass = null!;
+    private SetupGlowButton _btnCopyCredentials = null!;
 
-    private readonly CheckBox _chkDesktopShortcut;
-    private readonly CheckBox _chkStartMenuShortcut;
-    private readonly CheckBox _chkLaunchAfter;
-    private readonly Button _btnElevate;
-    private readonly Button _btnInstall;
-    private readonly Button _btnCancel;
+    private Panel _pnlClientOptions = null!;
+    private ListView _lvLanServers = null!;
+    private SetupGlowButton _btnRefreshLan = null!;
+    private SetupTextBox _txtClientServer = null!;
+    private RadioButton _rbClientAuthSql = null!;
+    private RadioButton _rbClientAuthWin = null!;
+    private SetupTextBox _txtClientUser = null!;
+    private SetupTextBox _txtClientPass = null!;
+    private SetupGlowButton _btnTestClient = null!;
+    private Label _lblTestResult = null!;
 
-    private readonly Panel _pnlWizardBody;
-    private readonly Panel _pnlDoneView;
-    private readonly Label _lblDoneSummary;
-    private readonly Button _btnFinish;
+    private Panel _pnlUninstallNotice = null!;
+
+    // Step 3 (Shortcuts & Summary)
+    private CheckBox _chkDesktopShortcut = null!;
+    private CheckBox _chkStartMenuShortcut = null!;
+    private Label _lblSummaryContent = null!;
+
+    // Step 4 (Installing Progress)
+    private Label _lblProgSubtitle = null!;
+    private Label _lblProgStatus = null!;
+    private Label _lblProgPercent = null!;
+    private SetupProgressBar _progBar = null!;
+
+    // Step 5 (Done)
+    private Label _lblDoneSummary = null!;
+    private CheckBox _chkLaunchAfter = null!;
+
+    // Footer buttons
+    private readonly SetupGlowButton _btnElevate;
+    private readonly SetupGlowButton _btnBack;
+    private readonly SetupGlowButton _btnNext;
+    private readonly SetupGlowButton _btnCancel;
+    private readonly SetupGlowButton _btnFinish;
 
     public SetupWizardForm(bool uninstallRequested = false)
     {
         _existing = EnvironmentDetector.DetectExistingInstall();
         _localSql = EnvironmentDetector.DetectLocalSqlInstances();
 
-        Text = "Installation Intelligente — GStockSW4";
-        ClientSize = new Size(760, 620);
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = false;
+        AutoScaleMode = AutoScaleMode.None;
+        FormBorderStyle = FormBorderStyle.None;
+        BackColor = SystemColors.Control;
+        ClientSize = new Size(800, 560);
         StartPosition = FormStartPosition.CenterScreen;
-        BackColor = Color.FromArgb(245, 248, 252);
-        Font = new Font("Segoe UI", 9.5f);
+        DoubleBuffered = true;
+        KeyPreview = true;
+        Text = "Assistant d'installation — GStockSW4 v4.0";
 
         var ico = EmbeddedAssetLoader.LoadAppIcon();
-        if (ico != null)
-            Icon = ico;
+        if (ico != null) Icon = ico;
 
-        // Top G-STOCK Brand Header
-        var header = new Panel
+        // Top GStock Gradient Bar
+        var titleBar = new SetupGradientLabel
         {
-            Dock = DockStyle.Top,
-            Height = 76,
+            Location = new Point(1, 1),
+            Size = new Size(798, 34),
+            LabelStyle = SetupLabelStyle.FullVertical,
+            ColorFrom = Color.FromArgb(79, 144, 194),
+            ColorTo = Color.FromArgb(21, 98, 163),
+            ForeColor = Color.White,
+            Font = new Font("Century Gothic", 9.8f, FontStyle.Bold),
+            TextAlign = ContentAlignment.MiddleCenter,
+            Text = "Assistant d'installation officiel — GStockSW4 v4.0",
+            Cursor = Cursors.SizeAll
+        };
+        titleBar.MouseDown += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left && IsHandleCreated)
+            {
+                ReleaseCapture();
+                SendMessage(Handle, WmNclButtonDown, HtCaption, 0);
+            }
+        };
+        var btnCloseX = new SetupGlowButton
+        {
+            Location = new Point(768, 5),
+            Size = new Size(24, 24),
+            Text = "",
+            NormalImage = EmbeddedAssetLoader.LoadImage("GStockSW4.Setup.close_x.png"),
+            ImageOnlyMode = true,
+            ShowBorder = false,
+            BackColor = SystemColors.Control
+        };
+        btnCloseX.Click += (_, _) => Close();
+        titleBar.Controls.Add(btnCloseX);
+        Controls.Add(titleBar);
+
+        // Left Official Gradient Sidebar
+        _sidebar = new SetupSidebarPanel(StepTitles)
+        {
+            Location = new Point(1, 35),
+            Size = new Size(212, 524)
+        };
+        var logoBox = new PictureBox
+        {
+            Location = new Point(14, 16),
+            Size = new Size(184, 52),
+            BackColor = Color.White,
+            Padding = new Padding(10, 8, 10, 8),
+            SizeMode = PictureBoxSizeMode.Zoom,
+            Image = EmbeddedAssetLoader.LoadTrimmedLogo()
+        };
+        var lblSideFooter = new Label
+        {
+            Location = new Point(10, 488),
+            Size = new Size(192, 26),
+            BackColor = Color.Transparent,
+            ForeColor = Color.FromArgb(215, 232, 248),
+            Font = new Font("Century Gothic", 8.5f, FontStyle.Bold),
+            TextAlign = ContentAlignment.MiddleCenter,
+            Text = "© codded — GStock v4.0"
+        };
+        _sidebar.Controls.AddRange([logoBox, lblSideFooter]);
+        Controls.Add(_sidebar);
+
+        // Step Sub-Header Strip
+        var subHeader = new Panel
+        {
+            Location = new Point(213, 35),
+            Size = new Size(586, 62),
             BackColor = Color.White
         };
-        var accent = new Panel
+        _lblStepTitle = new Label
         {
-            Dock = DockStyle.Top,
-            Height = 5,
-            BackColor = Color.FromArgb(30, 92, 148)
+            Location = new Point(18, 8),
+            Size = new Size(550, 24),
+            ForeColor = Color.FromArgb(21, 98, 163),
+            Font = new Font("Century Gothic", 11.2f, FontStyle.Bold),
+            BackColor = Color.White,
+            UseMnemonic = false
         };
-        var picLogo = new PictureBox
+        _lblStepSubtitle = new Label
         {
-            Location = new Point(18, 16),
-            Size = new Size(340, 44),
-            SizeMode = PictureBoxSizeMode.Zoom,
-            Image = EmbeddedAssetLoader.LoadImage("GStockSW4.Setup.logo.png")
+            Location = new Point(18, 34),
+            Size = new Size(550, 20),
+            ForeColor = Color.FromArgb(75, 92, 112),
+            Font = new Font("Arial", 9.0f),
+            BackColor = Color.White,
+            UseMnemonic = false
         };
-        var lblHeaderRight = new Label
-        {
-            Location = new Point(370, 14),
-            Size = new Size(372, 48),
-            TextAlign = ContentAlignment.MiddleRight,
-            ForeColor = Color.FromArgb(30, 92, 148),
-            Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
-            Text = "Assistant d'installation & Réseau LAN\nVersion 4.0"
-        };
-        var headerSep = new Panel
+        var subLine = new SetupGradientLabel
         {
             Dock = DockStyle.Bottom,
-            Height = 1,
-            BackColor = Color.FromArgb(215, 224, 236)
+            Height = 2,
+            LabelStyle = SetupLabelStyle.FullHorizontal,
+            ColorFrom = Color.FromArgb(96, 175, 207),
+            ColorTo = Color.FromArgb(53, 144, 194),
+            Text = ""
         };
-        header.Controls.AddRange([accent, picLogo, lblHeaderRight, headerSep]);
-        Controls.Add(header);
+        subHeader.Controls.AddRange([_lblStepTitle, _lblStepSubtitle, subLine]);
+        Controls.Add(subHeader);
 
-        // Smart detection status bar
-        _lblDetectionBanner = new Label
-        {
-            Dock = DockStyle.Top,
-            Height = 32,
-            BackColor = Color.FromArgb(232, 242, 252),
-            ForeColor = Color.FromArgb(20, 72, 128),
-            Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-            TextAlign = ContentAlignment.MiddleLeft,
-            Padding = new Padding(16, 0, 16, 0),
-            Text = BuildInitialDetectionText()
-        };
-        Controls.Add(_lblDetectionBanner);
-        _lblDetectionBanner.BringToFront();
+        // Build all 6 step pages
+        BuildStep0Welcome();
+        BuildStep1ModeAndDir();
+        BuildStep2SqlAndLan();
+        BuildStep3Summary();
+        BuildStep4Installing();
+        BuildStep5Done();
 
-        // Main Wizard Container
-        _pnlWizardBody = new Panel
+        foreach (var pg in _stepPages)
         {
-            Location = new Point(0, 108),
-            Size = new Size(760, 456),
-            BackColor = Color.FromArgb(245, 248, 252)
+            pg.Location = new Point(213, 97);
+            pg.Size = new Size(586, 404);
+            pg.BackColor = SystemColors.Control;
+            pg.Visible = false;
+            Controls.Add(pg);
+        }
+
+        // Bottom Wizard Navigation Footer
+        var footer = new Panel
+        {
+            Location = new Point(213, 501),
+            Size = new Size(586, 58),
+            BackColor = Color.White
+        };
+        var footerTopLine = new Panel { Dock = DockStyle.Top, Height = 1, BackColor = Color.FromArgb(69, 170, 242) };
+
+        _btnElevate = CreateBtn("Admin (UAC)", 12, 11, 130, 36, SetupButtonTone.Sky);
+        _btnElevate.Visible = !EnvironmentDetector.IsRunningAsAdministrator();
+        _btnElevate.Click += (_, _) => RelaunchAsAdministrator();
+
+        _btnBack = CreateBtn("< Précédent", 200, 11, 116, 36, SetupButtonTone.Sky);
+        _btnBack.Click += (_, _) => GoBack();
+
+        _btnNext = CreateBtn("Suivant >", 324, 11, 134, 36, SetupButtonTone.PrimaryBlue);
+        _btnNext.Click += async (_, _) => await GoNextAsync();
+
+        _btnCancel = CreateBtn("Annuler", 466, 11, 106, 36, SetupButtonTone.DangerRed);
+        _btnCancel.Click += (_, _) => Close();
+
+        _btnFinish = CreateBtn("Terminer", 422, 11, 150, 36, SetupButtonTone.ConfirmGreen);
+        _btnFinish.Visible = false;
+        _btnFinish.Click += (_, _) => FinishAndClose();
+
+        footer.Controls.AddRange([footerTopLine, _btnElevate, _btnBack, _btnNext, _btnCancel, _btnFinish]);
+        Controls.Add(footer);
+
+        // Outer 1px perimeter border
+        Paint += (_, e) =>
+        {
+            using var pen = new Pen(Color.FromArgb(79, 144, 194), 1f);
+            e.Graphics.DrawRectangle(pen, 0, 0, ClientSize.Width - 1, ClientSize.Height - 1);
+        };
+        KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape && _stepIndex != 4) Close(); };
+
+        SelectSmartDefaultMode(uninstallRequested);
+        WireEvents();
+        ShowStep(0);
+
+        Shown += async (_, _) => await RefreshLanServersAsync(autoSelectIfFreshClient: !_existing.IsInstalled && _localSql.Count == 0);
+    }
+
+    private void BuildStep0Welcome()
+    {
+        var p = new Panel();
+        _stepPages[0] = p;
+
+        var heroCard = CreateBorderedCard(18, 16, 550, 128);
+        var picLogo = new PictureBox
+        {
+            Location = new Point(16, 14),
+            Size = new Size(180, 40),
+            SizeMode = PictureBoxSizeMode.Zoom,
+            BackColor = Color.White,
+            Image = EmbeddedAssetLoader.LoadTrimmedLogo()
+        };
+        _lblWelcomeSummary = new Label
+        {
+            Location = new Point(16, 62),
+            Size = new Size(518, 56),
+            BackColor = Color.White,
+            ForeColor = Color.FromArgb(40, 52, 68),
+            Font = new Font("Arial", 9.5f),
+            UseMnemonic = false,
+            Text = "Cet assistant vous guidera étape par étape pour installer GStockSW4, configurer votre base de données SQL Server [gstock], et activer le mode réseau LAN (Serveur / Client)."
+        };
+        heroCard.Controls.AddRange([picLogo, _lblWelcomeSummary]);
+
+        var secDetect = CreateSection("Analyse automatique de votre poste", 18, 158, 550);
+
+        var lblInstK = CreateFieldLabel("Installation", 18, 194, 140, 26);
+        _lblDetectInstallVal = CreateValueBox(_existing.IsInstalled
+            ? $"{_existing.CurrentRole} — {_existing.InstallPath}"
+            : "Nouvelle installation propre", 166, 194, 402);
+
+        var lblSqlK = CreateFieldLabel("SQL Server local", 18, 228, 140, 26);
+        _lblDetectSqlVal = CreateValueBox(_localSql.Count > 0
+            ? string.Join(", ", _localSql.Select(i => i.ConnectionTarget))
+            : "Aucune instance locale (Mode Client LAN recommandé)", 166, 228, 402);
+
+        var lblAdmK = CreateFieldLabel("Droits Windows", 18, 262, 140, 26);
+        _lblDetectAdminVal = CreateValueBox(EnvironmentDetector.IsRunningAsAdministrator()
+            ? "Administrateur (Partage LAN & Pare-feu autorisés)"
+            : "Standard (Bouton Admin UAC disponible si partage LAN)", 166, 262, 402);
+
+        var picFooter = new PictureBox
+        {
+            Location = new Point(56, 336),
+            Size = new Size(474, 44),
+            SizeMode = PictureBoxSizeMode.Zoom,
+            BackColor = SystemColors.Control,
+            Image = EmbeddedAssetLoader.LoadImage("GStockSW4.Setup.footer.png")
         };
 
-        // 1. Mode Selection Group
-        var grpMode = new GroupBox
-        {
-            Text = "1. Choisissez le type d'installation",
-            Location = new Point(16, 8),
-            Size = new Size(728, 122),
-            ForeColor = Color.FromArgb(30, 92, 148),
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold)
-        };
+        p.Controls.AddRange([heroCard, secDetect, lblInstK, _lblDetectInstallVal, lblSqlK, _lblDetectSqlVal, lblAdmK, _lblDetectAdminVal, picFooter]);
+    }
+
+    private void BuildStep1ModeAndDir()
+    {
+        var p = new Panel();
+        _stepPages[1] = p;
+
+        var secMode = CreateSection("Type d'opération souhaitée", 18, 12, 550);
+        var modeCard = CreateBorderedCard(18, 42, 550, 174);
 
         _rbServer = new RadioButton
         {
-            Text = "Poste Serveur (Principal + Base SQL)",
-            Location = new Point(14, 26),
-            Size = new Size(340, 24),
-            ForeColor = Color.FromArgb(30, 40, 52),
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold)
+            Text = "Poste Serveur (Principal + Base de données SQL [gstock])",
+            Location = new Point(16, 12),
+            Size = new Size(518, 24),
+            Font = new Font("Century Gothic", 9.2f, FontStyle.Bold),
+            ForeColor = Color.FromArgb(21, 98, 163)
         };
         _rbClient = new RadioButton
         {
-            Text = "Poste Client (Réseau LAN → Serveur)",
-            Location = new Point(372, 26),
-            Size = new Size(340, 24),
-            ForeColor = Color.FromArgb(30, 40, 52),
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold)
+            Text = "Poste Client (Connecté à un Poste Serveur via réseau LAN)",
+            Location = new Point(16, 42),
+            Size = new Size(518, 24),
+            Font = new Font("Century Gothic", 9.2f, FontStyle.Bold),
+            ForeColor = Color.FromArgb(21, 98, 163)
         };
         _rbUpdate = new RadioButton
         {
-            Text = "Mettre à jour / Réparer l'installation",
-            Location = new Point(14, 58),
-            Size = new Size(340, 24),
-            ForeColor = Color.FromArgb(30, 40, 52),
-            Font = new Font("Segoe UI", 9.5f),
+            Text = "Mettre à jour / Réparer l'installation existante",
+            Location = new Point(16, 72),
+            Size = new Size(518, 24),
+            Font = new Font("Arial", 9.2f, FontStyle.Bold),
             Enabled = _existing.IsInstalled
         };
         _rbReconfig = new RadioButton
         {
-            Text = "Reconfigurer uniquement le réseau",
-            Location = new Point(372, 58),
-            Size = new Size(340, 24),
-            ForeColor = Color.FromArgb(30, 40, 52),
-            Font = new Font("Segoe UI", 9.5f),
+            Text = "Reconfigurer uniquement la connexion réseau LAN",
+            Location = new Point(16, 102),
+            Size = new Size(518, 24),
+            Font = new Font("Arial", 9.2f, FontStyle.Bold),
             Enabled = _existing.IsInstalled
         };
         _rbUninstall = new RadioButton
         {
-            Text = "Désinstaller GStockSW4 (conserve la base SQL)",
-            Location = new Point(14, 88),
-            Size = new Size(420, 24),
-            ForeColor = Color.FromArgb(165, 42, 42),
-            Font = new Font("Segoe UI", 9.5f),
+            Text = "Désinstaller GStockSW4 (conserve la base SQL [gstock])",
+            Location = new Point(16, 132),
+            Size = new Size(518, 24),
+            Font = new Font("Arial", 9.2f, FontStyle.Bold),
+            ForeColor = Color.FromArgb(180, 48, 48),
             Enabled = _existing.IsInstalled
         };
-        grpMode.Controls.AddRange([_rbServer, _rbClient, _rbUpdate, _rbReconfig, _rbUninstall]);
-        _pnlWizardBody.Controls.Add(grpMode);
+        modeCard.Controls.AddRange([_rbServer, _rbClient, _rbUpdate, _rbReconfig, _rbUninstall]);
 
-        // 2. Install Directory Row
-        var lblDir = new Label
+        _lblModeHint = new Label
         {
-            Text = "Dossier d'installation :",
-            Location = new Point(18, 140),
-            Size = new Size(148, 24),
-            ForeColor = Color.FromArgb(40, 50, 65)
+            Location = new Point(18, 224),
+            Size = new Size(550, 42),
+            BackColor = SystemColors.Control,
+            ForeColor = Color.FromArgb(55, 72, 92),
+            Font = new Font("Arial", 9.0f, FontStyle.Bold),
+            TextAlign = ContentAlignment.MiddleLeft
         };
-        _txtInstallDir = new TextBox
+
+        var secDir = CreateSection("Dossier d'installation", 18, 276, 550);
+        var lblDir = CreateFieldLabel("Répertoire", 18, 312, 115, 26);
+        _txtInstallDir = new SetupTextBox
         {
-            Location = new Point(170, 138),
-            Size = new Size(478, 24),
+            Location = new Point(140, 312),
+            Size = new Size(320, 26),
             Text = _existing.IsInstalled ? _existing.InstallPath : EnvironmentDetector.DefaultInstallDir
         };
-        _btnBrowseDir = new Button
-        {
-            Text = "Parcourir...",
-            Location = new Point(656, 137),
-            Size = new Size(88, 26),
-            BackColor = Color.White,
-            FlatStyle = FlatStyle.Flat
-        };
-        _pnlWizardBody.Controls.AddRange([lblDir, _txtInstallDir, _btnBrowseDir]);
+        _btnBrowseDir = CreateBtn("Parcourir...", 468, 310, 100, 30, SetupButtonTone.Sky);
 
-        // 3A. Server Configuration Panel
-        _pnlServerOptions = new Panel
-        {
-            Location = new Point(16, 172),
-            Size = new Size(728, 224),
-            BackColor = Color.White,
-            BorderStyle = BorderStyle.FixedSingle
-        };
-        var lblSrvTitle = new Label
-        {
-            Text = "Configuration Poste Serveur & Partage Réseau LAN",
-            Location = new Point(12, 10),
-            Size = new Size(700, 22),
-            ForeColor = Color.FromArgb(30, 92, 148),
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold)
-        };
-        var lblSqlInst = new Label
-        {
-            Text = "Instance SQL Server locale :",
-            Location = new Point(14, 42),
-            Size = new Size(185, 22)
-        };
+        p.Controls.AddRange([secMode, modeCard, _lblModeHint, secDir, lblDir, _txtInstallDir, _btnBrowseDir]);
+    }
+
+    private void BuildStep2SqlAndLan()
+    {
+        var p = new Panel();
+        _stepPages[2] = p;
+
+        // 2A: Server Options
+        _pnlServerOptions = new Panel { Location = new Point(0, 0), Size = new Size(586, 404), BackColor = SystemColors.Control };
+        var secSrv = CreateSection("Configuration SQL Server & Partage LAN", 18, 12, 550);
+        var lblInst = CreateFieldLabel("Instance SQL", 18, 48, 140, 26);
         _cmbLocalSql = new ComboBox
         {
-            Location = new Point(205, 39),
-            Size = new Size(340, 25),
-            DropDownStyle = ComboBoxStyle.DropDown
+            Location = new Point(166, 48),
+            Size = new Size(402, 26),
+            DropDownStyle = ComboBoxStyle.DropDown,
+            FlatStyle = FlatStyle.Flat,
+            Font = new Font("Arial", 9.5f, FontStyle.Bold)
         };
-        foreach (var inst in _localSql)
-            _cmbLocalSql.Items.Add(inst.ConnectionTarget);
-        if (_cmbLocalSql.Items.Count > 0)
-            _cmbLocalSql.SelectedIndex = 0;
-        else
-            _cmbLocalSql.Text = @".\SQLEXPRESS";
+        foreach (var inst in _localSql) _cmbLocalSql.Items.Add(inst.ConnectionTarget);
+        if (_cmbLocalSql.Items.Count > 0) _cmbLocalSql.SelectedIndex = 0;
+        else _cmbLocalSql.Text = @".\SQLEXPRESS";
 
         _chkInitDb = new CheckBox
         {
-            Text = "Initialiser la base [gstock] si elle n'existe pas encore (ne modifie pas une base existante)",
-            Location = new Point(16, 74),
-            Size = new Size(690, 24),
+            Text = "Initialiser la base [gstock] si absente (ne modifie aucune base existante)",
+            Location = new Point(20, 88),
+            Size = new Size(548, 24),
+            Font = new Font("Arial", 9.2f, FontStyle.Bold),
             Checked = true
         };
         _chkEnableLanShare = new CheckBox
         {
-            Text = "Activer automatiquement le mode Réseau LAN (TCP/IP 1433 + SQL Browser + Pare-feu + Compte SQL)",
-            Location = new Point(16, 102),
-            Size = new Size(690, 24),
-            Checked = true,
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(20, 95, 65)
+            Text = "Activer le partage réseau LAN (TCP/IP 1433 + SQL Browser + Pare-feu)",
+            Location = new Point(20, 118),
+            Size = new Size(548, 24),
+            Font = new Font("Arial", 9.2f, FontStyle.Bold),
+            ForeColor = Color.FromArgb(20, 110, 68),
+            Checked = true
         };
 
-        var lblLanUser = new Label { Text = "Compte SQL Réseau :", Location = new Point(36, 136), Size = new Size(140, 22) };
-        _txtServerSqlUser = new TextBox { Location = new Point(180, 134), Size = new Size(150, 24), Text = "gstock_lan" };
-        var lblLanPwd = new Label { Text = "Mot de passe généré :", Location = new Point(342, 136), Size = new Size(142, 22) };
-        _txtServerSqlPass = new TextBox { Location = new Point(486, 134), Size = new Size(135, 24), Text = GenerateSessionPassword() };
-        _btnCopyCredentials = new Button
-        {
-            Text = "Copier",
-            Location = new Point(628, 133),
-            Size = new Size(80, 26),
-            BackColor = Color.FromArgb(232, 240, 250),
-            FlatStyle = FlatStyle.Flat
-        };
+        var secCred = CreateSection("Compte SQL pour les Postes Clients LAN", 18, 158, 550);
+        var lblUsr = CreateFieldLabel("Utilisateur SQL", 18, 194, 130, 26);
+        _txtServerSqlUser = new SetupTextBox { Location = new Point(156, 194), Size = new Size(140, 26), Text = "gstock_lan" };
+        var lblPwd = CreateFieldLabel("Mot de passe", 308, 194, 110, 26);
+        _txtServerSqlPass = new SetupTextBox { Location = new Point(426, 194), Size = new Size(142, 26), Text = GenerateSessionPassword() };
+        _btnCopyCredentials = CreateBtn("Copier les identifiants LAN", 368, 232, 200, 32, SetupButtonTone.Sky);
 
+        var hintCard = CreateBorderedCard(18, 280, 550, 86);
         var lblLanHint = new Label
         {
-            Location = new Point(16, 168),
-            Size = new Size(694, 46),
-            ForeColor = Color.FromArgb(75, 90, 110),
-            Font = new Font("Segoe UI", 8.5f),
+            Location = new Point(12, 10),
+            Size = new Size(526, 66),
+            BackColor = Color.White,
+            ForeColor = Color.FromArgb(55, 72, 92),
+            Font = new Font("Arial", 9.0f),
             Text = $"Adresse IP de ce poste sur le réseau LAN : {EnvironmentDetector.GetPrimaryLanIpv4()},1433\n" +
-                   "Notez le compte SQL et mot de passe ci-dessus pour connecter les Postes Clients (ou utilisez la détection automatique)."
+                   "Les Postes Clients pourront détecter automatiquement ce Serveur lors de leur installation."
         };
+        hintCard.Controls.Add(lblLanHint);
 
         _pnlServerOptions.Controls.AddRange([
-            lblSrvTitle, lblSqlInst, _cmbLocalSql, _chkInitDb, _chkEnableLanShare,
-            lblLanUser, _txtServerSqlUser, lblLanPwd, _txtServerSqlPass, _btnCopyCredentials, lblLanHint
+            secSrv, lblInst, _cmbLocalSql, _chkInitDb, _chkEnableLanShare,
+            secCred, lblUsr, _txtServerSqlUser, lblPwd, _txtServerSqlPass, _btnCopyCredentials, hintCard
         ]);
-        _pnlWizardBody.Controls.Add(_pnlServerOptions);
 
-        // 3B. Client Configuration Panel
-        _pnlClientOptions = new Panel
-        {
-            Location = new Point(16, 172),
-            Size = new Size(728, 224),
-            BackColor = Color.White,
-            BorderStyle = BorderStyle.FixedSingle,
-            Visible = false
-        };
-        var lblCliTitle = new Label
-        {
-            Text = "Serveurs GStock / SQL détectés sur le réseau local (cliquez pour sélectionner)",
-            Location = new Point(12, 8),
-            Size = new Size(575, 22),
-            ForeColor = Color.FromArgb(30, 92, 148),
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold)
-        };
-        _btnRefreshLan = new Button
-        {
-            Text = "Actualiser LAN",
-            Location = new Point(596, 6),
-            Size = new Size(118, 26),
-            BackColor = Color.FromArgb(30, 92, 148),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 8.5f, FontStyle.Bold)
-        };
-        _btnRefreshLan.FlatAppearance.BorderSize = 0;
+        // 2B: Client Options
+        _pnlClientOptions = new Panel { Location = new Point(0, 0), Size = new Size(586, 404), BackColor = SystemColors.Control, Visible = false };
+        var secCli = CreateSection("Serveurs GStock / SQL détectés sur le réseau (LAN)", 18, 10, 550);
 
+        var lvBorder = CreateBorderedCard(18, 40, 424, 120);
         _lvLanServers = new ListView
         {
-            Location = new Point(12, 36),
-            Size = new Size(702, 78),
+            Dock = DockStyle.Fill,
+            BorderStyle = BorderStyle.None,
             View = View.Details,
             FullRowSelect = true,
             GridLines = true,
-            MultiSelect = false
+            MultiSelect = false,
+            Font = new Font("Arial", 8.8f)
         };
-        _lvLanServers.Columns.Add("Poste Serveur", 160);
-        _lvLanServers.Columns.Add("Adresse IP", 125);
-        _lvLanServers.Columns.Add("Adresse SQL suggérée", 210);
-        _lvLanServers.Columns.Add("Source", 185);
+        _lvLanServers.Columns.Add("Serveur", 110);
+        _lvLanServers.Columns.Add("Adresse IP", 95);
+        _lvLanServers.Columns.Add("Cible SQL", 125);
+        _lvLanServers.Columns.Add("Source", 84);
+        lvBorder.Controls.Add(_lvLanServers);
 
-        var lblCliSrv = new Label { Text = "Adresse Serveur :", Location = new Point(12, 124), Size = new Size(120, 22) };
-        _txtClientServer = new TextBox { Location = new Point(135, 121), Size = new Size(250, 24), Text = _existing.CurrentServer };
+        _btnRefreshLan = CreateBtn("Actualiser\nLAN", 450, 40, 118, 52, SetupButtonTone.PrimaryBlue);
 
-        _rbClientAuthSql = new RadioButton { Text = "Auth SQL", Location = new Point(398, 122), Size = new Size(95, 22), Checked = true };
-        _rbClientAuthWin = new RadioButton { Text = "Windows", Location = new Point(496, 122), Size = new Size(95, 22) };
+        var secCliConn = CreateSection("Paramètres de connexion au Serveur", 18, 172, 550);
+        var lblCliSrv = CreateFieldLabel("Adresse SQL", 18, 206, 120, 26);
+        _txtClientServer = new SetupTextBox { Location = new Point(146, 206), Size = new Size(216, 26), Text = _existing.CurrentServer };
+        _rbClientAuthSql = new RadioButton { Text = "SQL", Location = new Point(372, 207), Size = new Size(60, 24), Font = new Font("Arial", 9f, FontStyle.Bold), Checked = true };
+        _rbClientAuthWin = new RadioButton { Text = "Win", Location = new Point(434, 207), Size = new Size(58, 24), Font = new Font("Arial", 9f, FontStyle.Bold) };
+        _btnTestClient = CreateBtn("Tester", 494, 204, 74, 30, SetupButtonTone.Sky);
 
-        _btnTestClient = new Button
-        {
-            Text = "Tester",
-            Location = new Point(604, 120),
-            Size = new Size(110, 26),
-            BackColor = Color.FromArgb(232, 242, 252),
-            ForeColor = Color.FromArgb(30, 92, 148),
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 9f, FontStyle.Bold)
-        };
-
-        var lblCliUsr = new Label { Text = "Utilisateur SQL :", Location = new Point(12, 156), Size = new Size(120, 22) };
-        _txtClientUser = new TextBox { Location = new Point(135, 154), Size = new Size(180, 24), Text = string.IsNullOrWhiteSpace(_existing.CurrentSqlUser) ? "gstock_lan" : _existing.CurrentSqlUser };
-        var lblCliPwd = new Label { Text = "Mot de passe :", Location = new Point(328, 156), Size = new Size(105, 22) };
-        _txtClientPass = new TextBox { Location = new Point(438, 154), Size = new Size(276, 24), UseSystemPasswordChar = true };
+        var lblCliUsr = CreateFieldLabel("Utilisateur SQL", 18, 244, 120, 26);
+        _txtClientUser = new SetupTextBox { Location = new Point(146, 244), Size = new Size(148, 26), Text = string.IsNullOrWhiteSpace(_existing.CurrentSqlUser) ? "gstock_lan" : _existing.CurrentSqlUser };
+        var lblCliPwd = CreateFieldLabel("Mot de passe", 306, 244, 110, 26);
+        _txtClientPass = new SetupTextBox { Location = new Point(424, 244), Size = new Size(144, 26), UseSystemPasswordChar = true };
 
         _lblTestResult = new Label
         {
-            Location = new Point(12, 188),
-            Size = new Size(702, 26),
-            ForeColor = Color.FromArgb(70, 88, 110),
-            Font = new Font("Segoe UI", 8.5f),
+            Location = new Point(18, 286),
+            Size = new Size(550, 38),
+            ForeColor = Color.FromArgb(21, 98, 163),
+            Font = new Font("Arial", 9.0f, FontStyle.Bold),
             Text = "Sélectionnez un serveur ci-dessus ou saisissez IP,1433 puis cliquez sur Tester."
         };
 
         _pnlClientOptions.Controls.AddRange([
-            lblCliTitle, _btnRefreshLan, _lvLanServers, lblCliSrv, _txtClientServer,
+            secCli, lvBorder, _btnRefreshLan, secCliConn, lblCliSrv, _txtClientServer,
             _rbClientAuthSql, _rbClientAuthWin, _btnTestClient,
             lblCliUsr, _txtClientUser, lblCliPwd, _txtClientPass, _lblTestResult
         ]);
-        _pnlWizardBody.Controls.Add(_pnlClientOptions);
 
-        // 4. Shortcuts Checkboxes
+        // 2C: Uninstall confirmation panel
+        _pnlUninstallNotice = new Panel { Location = new Point(0, 0), Size = new Size(586, 404), BackColor = SystemColors.Control, Visible = false };
+        var unCard = CreateBorderedCard(18, 36, 550, 160);
+        unCard.Controls.Add(new Label
+        {
+            Location = new Point(18, 20),
+            Size = new Size(514, 120),
+            BackColor = Color.White,
+            ForeColor = Color.FromArgb(165, 42, 42),
+            Font = new Font("Arial", 10.0f, FontStyle.Bold),
+            Text = "Désinstallation propre de GStockSW4\n\n" +
+                   "• Les fichiers du programme et les raccourcis seront supprimés.\n" +
+                   "• Votre base de données SQL Server [gstock] et vos sauvegardes seront conservées intactes."
+        });
+        _pnlUninstallNotice.Controls.Add(unCard);
+
+        p.Controls.AddRange([_pnlServerOptions, _pnlClientOptions, _pnlUninstallNotice]);
+    }
+
+    private void BuildStep3Summary()
+    {
+        var p = new Panel();
+        _stepPages[3] = p;
+
+        var secSc = CreateSection("Raccourcis Windows", 18, 12, 550);
         _chkDesktopShortcut = new CheckBox
         {
-            Text = "Créer un raccourci sur le Bureau (avec l'icône GStock)",
-            Location = new Point(18, 408),
-            Size = new Size(365, 24),
+            Text = "Créer un raccourci sur le Bureau (icône GStockSW4)",
+            Location = new Point(22, 44),
+            Size = new Size(540, 24),
+            Font = new Font("Arial", 9.2f, FontStyle.Bold),
             Checked = true
         };
         _chkStartMenuShortcut = new CheckBox
         {
             Text = "Ajouter au Menu Démarrer Windows",
-            Location = new Point(395, 408),
-            Size = new Size(310, 24),
+            Location = new Point(22, 74),
+            Size = new Size(540, 24),
+            Font = new Font("Arial", 9.2f, FontStyle.Bold),
             Checked = true
         };
-        _pnlWizardBody.Controls.AddRange([_chkDesktopShortcut, _chkStartMenuShortcut]);
-        Controls.Add(_pnlWizardBody);
 
-        // Completion View (hidden until finished)
-        _pnlDoneView = new Panel
+        var secSum = CreateSection("Récapitulatif de l'opération", 18, 112, 550);
+        var cardSum = CreateBorderedCard(18, 146, 550, 232);
+        _lblSummaryContent = new Label
         {
-            Location = new Point(0, 108),
-            Size = new Size(760, 456),
-            BackColor = Color.FromArgb(245, 248, 252),
-            Visible = false
-        };
-        var cardDone = new Panel
-        {
-            Location = new Point(36, 36),
-            Size = new Size(688, 340),
+            Location = new Point(16, 14),
+            Size = new Size(518, 204),
             BackColor = Color.White,
-            BorderStyle = BorderStyle.FixedSingle
+            ForeColor = Color.FromArgb(30, 42, 56),
+            Font = new Font("Arial", 9.8f)
         };
-        var lblDoneTitle = new Label
+        cardSum.Controls.Add(_lblSummaryContent);
+
+        p.Controls.AddRange([secSc, _chkDesktopShortcut, _chkStartMenuShortcut, secSum, cardSum]);
+    }
+
+    private void BuildStep4Installing()
+    {
+        var p = new Panel();
+        _stepPages[4] = p;
+
+        var card = CreateBorderedCard(18, 24, 550, 286);
+        var logo = new PictureBox
         {
-            Location = new Point(24, 24),
-            Size = new Size(640, 36),
-            ForeColor = Color.FromArgb(22, 130, 76),
-            Font = new Font("Segoe UI", 15f, FontStyle.Bold),
-            Text = "Opération terminée avec succès !"
+            Location = new Point(175, 24),
+            Size = new Size(200, 52),
+            SizeMode = PictureBoxSizeMode.Zoom,
+            BackColor = Color.White,
+            Image = EmbeddedAssetLoader.LoadTrimmedLogo()
         };
+        _lblProgSubtitle = new Label
+        {
+            Location = new Point(20, 92),
+            Size = new Size(510, 28),
+            BackColor = Color.White,
+            ForeColor = Color.FromArgb(21, 98, 163),
+            Font = new Font("Century Gothic", 11.0f, FontStyle.Bold),
+            TextAlign = ContentAlignment.MiddleCenter,
+            Text = "Installation de GStockSW4..."
+        };
+        _lblProgStatus = new Label
+        {
+            Location = new Point(24, 162),
+            Size = new Size(410, 24),
+            BackColor = Color.White,
+            ForeColor = Color.FromArgb(65, 82, 102),
+            Font = new Font("Arial", 9.2f, FontStyle.Bold),
+            Text = "Préparation des fichiers..."
+        };
+        _lblProgPercent = new Label
+        {
+            Location = new Point(440, 162),
+            Size = new Size(86, 24),
+            BackColor = Color.White,
+            ForeColor = Color.FromArgb(21, 98, 163),
+            Font = new Font("Century Gothic", 10.0f, FontStyle.Bold),
+            TextAlign = ContentAlignment.MiddleRight,
+            Text = "0 %"
+        };
+        _progBar = new SetupProgressBar
+        {
+            Location = new Point(24, 194),
+            Size = new Size(502, 26)
+        };
+        card.Controls.AddRange([logo, _lblProgSubtitle, _lblProgStatus, _lblProgPercent, _progBar]);
+
+        var picFooter = new PictureBox
+        {
+            Location = new Point(56, 336),
+            Size = new Size(474, 44),
+            SizeMode = PictureBoxSizeMode.Zoom,
+            BackColor = SystemColors.Control,
+            Image = EmbeddedAssetLoader.LoadImage("GStockSW4.Setup.footer.png")
+        };
+
+        p.Controls.AddRange([card, picFooter]);
+    }
+
+    private void BuildStep5Done()
+    {
+        var p = new Panel();
+        _stepPages[5] = p;
+
+        var secDone = CreateSection("Opération terminée avec succès", 18, 16, 550);
+        var cardDone = CreateBorderedCard(18, 50, 550, 224);
+
         _lblDoneSummary = new Label
         {
-            Location = new Point(24, 76),
-            Size = new Size(640, 190),
-            ForeColor = Color.FromArgb(40, 52, 68),
-            Font = new Font("Segoe UI", 10.5f),
-            Text = string.Empty
+            Location = new Point(18, 16),
+            Size = new Size(514, 154),
+            BackColor = Color.White,
+            ForeColor = Color.FromArgb(30, 42, 56),
+            Font = new Font("Arial", 9.8f)
         };
         _chkLaunchAfter = new CheckBox
         {
-            Location = new Point(24, 286),
-            Size = new Size(380, 28),
-            Font = new Font("Segoe UI", 10f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(30, 92, 148),
+            Location = new Point(18, 182),
+            Size = new Size(420, 26),
+            BackColor = Color.White,
+            ForeColor = Color.FromArgb(21, 98, 163),
+            Font = new Font("Century Gothic", 9.8f, FontStyle.Bold),
             Text = "Lancer GStockSW4 maintenant",
             Checked = true
         };
-        cardDone.Controls.AddRange([lblDoneTitle, _lblDoneSummary, _chkLaunchAfter]);
-        _pnlDoneView.Controls.Add(cardDone);
-        Controls.Add(_pnlDoneView);
+        cardDone.Controls.AddRange([_lblDoneSummary, _chkLaunchAfter]);
 
-        // Footer Action Bar
-        var footerBar = new Panel
+        var picFooter = new PictureBox
         {
-            Dock = DockStyle.Bottom,
-            Height = 56,
-            BackColor = Color.White
+            Location = new Point(56, 316),
+            Size = new Size(474, 44),
+            SizeMode = PictureBoxSizeMode.Zoom,
+            BackColor = SystemColors.Control,
+            Image = EmbeddedAssetLoader.LoadImage("GStockSW4.Setup.footer.png")
         };
-        var footerSep = new Panel
+
+        p.Controls.AddRange([secDone, cardDone, picFooter]);
+    }
+
+    private void ShowStep(int index)
+    {
+        _stepIndex = Math.Clamp(index, 0, _stepPages.Length - 1);
+        for (int i = 0; i < _stepPages.Length; i++)
+            _stepPages[i].Visible = (i == _stepIndex);
+
+        _sidebar.CurrentStep = _stepIndex;
+
+        (_lblStepTitle.Text, _lblStepSubtitle.Text) = _stepIndex switch
         {
-            Dock = DockStyle.Top,
-            Height = 1,
-            BackColor = Color.FromArgb(215, 224, 236)
+            0 => ("Bienvenue dans l'assistant d'installation GStockSW4", "Vérification automatique de votre environnement Windows et SQL Server"),
+            1 => ("Type d'installation & Dossier cible", "Choisissez le rôle de ce poste (Serveur ou Client LAN) et le répertoire cible"),
+            2 => ("Configuration SQL Server & Réseau LAN", "Paramétrage de la base [gstock] et communication multi-postes"),
+            3 => ("Prêt pour l'installation", "Vérifiez le récapitulatif et cliquez sur le bouton de lancement"),
+            4 => ("Exécution en cours...", "Veuillez patienter pendant la copie et la configuration du système"),
+            _ => ("Installation terminée", "GStockSW4 est prêt à être utilisé")
         };
-        _btnElevate = new Button
+
+        UpdateModeControls();
+        if (_stepIndex == 3) RefreshSummaryCard();
+
+        bool isInstalling = _stepIndex == 4;
+        bool isDone = _stepIndex == 5;
+
+        _btnBack.Visible = !isInstalling && !isDone;
+        _btnBack.Enabled = _stepIndex > 0;
+        _btnNext.Visible = !isInstalling && !isDone;
+        _btnCancel.Visible = !isInstalling && !isDone;
+        _btnFinish.Visible = isDone;
+        _btnElevate.Visible = !isInstalling && !isDone && !EnvironmentDetector.IsRunningAsAdministrator();
+
+        if (_stepIndex == 3)
         {
-            Text = "Mode Administrateur (Requis pour Pare-feu/SQL LAN)",
-            Location = new Point(16, 12),
-            Size = new Size(355, 32),
-            BackColor = Color.FromArgb(255, 244, 224),
-            ForeColor = Color.FromArgb(145, 85, 10),
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
-            Visible = !EnvironmentDetector.IsRunningAsAdministrator()
-        };
-        _btnElevate.FlatAppearance.BorderColor = Color.FromArgb(220, 165, 65);
-
-        _btnInstall = new Button
+            _btnNext.Text = _rbUninstall.Checked ? "Désinstaller" :
+                             _rbUpdate.Checked ? "Mettre à jour" :
+                             _rbReconfig.Checked ? "Appliquer" : "Installer >";
+            _btnNext.ApplyTone(_rbUninstall.Checked ? SetupButtonTone.DangerRed : SetupButtonTone.ConfirmGreen);
+        }
+        else
         {
-            Text = "Installer GStockSW4",
-            Location = new Point(470, 10),
-            Size = new Size(170, 36),
-            BackColor = Color.FromArgb(22, 130, 76),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 10f, FontStyle.Bold),
-            Cursor = Cursors.Hand
-        };
-        _btnInstall.FlatAppearance.BorderSize = 0;
+            _btnNext.Text = "Suivant >";
+            _btnNext.ApplyTone(SetupButtonTone.PrimaryBlue);
+        }
+    }
 
-        _btnCancel = new Button
+    private void GoBack()
+    {
+        if (_stepIndex > 0)
+            ShowStep(_stepIndex - 1);
+    }
+
+    private async Task GoNextAsync()
+    {
+        if (_stepIndex == 1 && string.IsNullOrWhiteSpace(_txtInstallDir.Text))
         {
-            Text = "Annuler",
-            Location = new Point(650, 10),
-            Size = new Size(94, 36),
-            BackColor = Color.FromArgb(228, 234, 242),
-            ForeColor = Color.FromArgb(40, 50, 65),
-            FlatStyle = FlatStyle.Flat
-        };
-        _btnCancel.FlatAppearance.BorderSize = 0;
+            MessageBox.Show(this, "Veuillez indiquer un dossier d'installation valide.", "GStockSW4", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
 
-        _btnFinish = new Button
+        if (_stepIndex < 3)
         {
-            Text = "Terminer",
-            Location = new Point(574, 10),
-            Size = new Size(170, 36),
-            BackColor = Color.FromArgb(30, 92, 148),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 10f, FontStyle.Bold),
-            Visible = false
-        };
-        _btnFinish.FlatAppearance.BorderSize = 0;
+            ShowStep(_stepIndex + 1);
+            return;
+        }
 
-        footerBar.Controls.AddRange([footerSep, _btnElevate, _btnInstall, _btnCancel, _btnFinish]);
-        Controls.Add(footerBar);
+        if (_stepIndex == 3)
+            await RunInstallationAsync();
+    }
 
-        // Select intelligent default mode
-        SelectSmartDefaultMode(uninstallRequested);
-
-        // Wire events
-        _rbServer.CheckedChanged += (_, _) => UpdateModeVisibility();
-        _rbClient.CheckedChanged += (_, _) => UpdateModeVisibility();
-        _rbUpdate.CheckedChanged += (_, _) => UpdateModeVisibility();
-        _rbReconfig.CheckedChanged += (_, _) => UpdateModeVisibility();
-        _rbUninstall.CheckedChanged += (_, _) => UpdateModeVisibility();
+    private void WireEvents()
+    {
+        _rbServer.CheckedChanged += (_, _) => UpdateModeControls();
+        _rbClient.CheckedChanged += (_, _) => UpdateModeControls();
+        _rbUpdate.CheckedChanged += (_, _) => UpdateModeControls();
+        _rbReconfig.CheckedChanged += (_, _) => UpdateModeControls();
+        _rbUninstall.CheckedChanged += (_, _) => UpdateModeControls();
         _chkEnableLanShare.CheckedChanged += (_, _) => UpdateServerAuthInputs();
         _rbClientAuthSql.CheckedChanged += (_, _) => UpdateClientAuthInputs();
         _rbClientAuthWin.CheckedChanged += (_, _) => UpdateClientAuthInputs();
@@ -529,31 +775,6 @@ public sealed class SetupWizardForm : Form
         _btnRefreshLan.Click += async (_, _) => await RefreshLanServersAsync();
         _lvLanServers.SelectedIndexChanged += (_, _) => ApplySelectedLanServer();
         _btnTestClient.Click += async (_, _) => await TestClientConnectionAsync();
-        _btnElevate.Click += (_, _) => RelaunchAsAdministrator();
-        _btnInstall.Click += async (_, _) => await RunInstallationAsync();
-        _btnCancel.Click += (_, _) => Close();
-        _btnFinish.Click += (_, _) => FinishAndClose();
-
-        Shown += async (_, _) => await RefreshLanServersAsync(autoSelectIfFreshClient: !_existing.IsInstalled && _localSql.Count == 0);
-    }
-
-    private string BuildInitialDetectionText()
-    {
-        var parts = new List<string>();
-        if (_existing.IsInstalled)
-            parts.Add($"Installation détectée ({_existing.CurrentRole} : {_existing.InstallPath})");
-        else
-            parts.Add("Nouvelle installation");
-
-        if (_localSql.Count > 0)
-            parts.Add($"SQL local détecté ({string.Join(", ", _localSql.Select(i => i.ConnectionTarget))})");
-        else
-            parts.Add("Aucun SQL local détecté");
-
-        if (EnvironmentDetector.IsRunningAsAdministrator())
-            parts.Add("Droits Admin : OK");
-
-        return string.Join("   •   ", parts);
     }
 
     private void SelectSmartDefaultMode(bool uninstallRequested)
@@ -566,29 +787,35 @@ public sealed class SetupWizardForm : Form
             _rbServer.Checked = true;
         else
             _rbClient.Checked = true;
-
-        UpdateModeVisibility();
     }
 
-    private void UpdateModeVisibility()
+    private void UpdateModeControls()
     {
-        _pnlServerOptions.Visible = _rbServer.Checked ||
+        bool isServerSide = _rbServer.Checked || _rbUpdate.Checked ||
             (_rbReconfig.Checked && !string.Equals(_existing.CurrentRole, "Client", StringComparison.OrdinalIgnoreCase));
-        _pnlClientOptions.Visible = _rbClient.Checked ||
+        bool isClientSide = _rbClient.Checked ||
             (_rbReconfig.Checked && string.Equals(_existing.CurrentRole, "Client", StringComparison.OrdinalIgnoreCase));
 
-        bool allowShortcuts = !_rbUninstall.Checked;
-        _chkDesktopShortcut.Visible = allowShortcuts;
-        _chkStartMenuShortcut.Visible = allowShortcuts;
+        _pnlServerOptions.Visible = !_rbUninstall.Checked && isServerSide;
+        _pnlClientOptions.Visible = !_rbUninstall.Checked && isClientSide && !isServerSide;
+        _pnlUninstallNotice.Visible = _rbUninstall.Checked;
+
         _txtInstallDir.Enabled = !_rbReconfig.Checked && !_rbUninstall.Checked;
         _btnBrowseDir.Enabled = _txtInstallDir.Enabled;
 
-        _btnInstall.Text = _rbUninstall.Checked ? "Désinstaller" :
-                           _rbUpdate.Checked ? "Mettre à jour" :
-                           _rbReconfig.Checked ? "Appliquer Réseau" : "Installer GStockSW4";
-        _btnInstall.BackColor = _rbUninstall.Checked
-            ? Color.FromArgb(180, 48, 48)
-            : Color.FromArgb(22, 130, 76);
+        bool allowShortcuts = !_rbUninstall.Checked;
+        _chkDesktopShortcut.Enabled = allowShortcuts;
+        _chkStartMenuShortcut.Enabled = allowShortcuts;
+
+        _lblModeHint.Text = _rbServer.Checked
+            ? "Installe l'application principale, initialise SQL [gstock] si absente, et prépare le partage réseau."
+            : _rbClient.Checked
+                ? "Installe le logiciel sur un poste caisse/client et le connecte automatiquement au Serveur LAN."
+                : _rbUpdate.Checked
+                    ? "Met à jour les fichiers exécutables tout en conservant intactes votre base SQL et vos licences."
+                    : _rbReconfig.Checked
+                        ? "Met à jour uniquement l'adresse réseau / SQL sans réinstaller les fichiers."
+                        : "Supprime les fichiers de GStockSW4 et les raccourcis (la base SQL reste préservée).";
 
         UpdateServerAuthInputs();
         UpdateClientAuthInputs();
@@ -609,10 +836,29 @@ public sealed class SetupWizardForm : Form
         _txtClientPass.Enabled = sql;
     }
 
+    private void RefreshSummaryCard()
+    {
+        var o = CollectOptions();
+        var modeStr = o.Mode switch
+        {
+            SetupInstallMode.Server => "Poste Serveur (Principal + Base SQL)",
+            SetupInstallMode.Client => "Poste Client (Réseau LAN)",
+            SetupInstallMode.UpdateRepair => "Mise à jour / Réparation",
+            SetupInstallMode.ReconfigureNetwork => "Reconfiguration Réseau",
+            _ => "Désinstallation"
+        };
+        _lblSummaryContent.Text =
+            $"• Mode sélectionné   :  {modeStr}\n\n" +
+            $"• Dossier cible      :  {o.InstallDir}\n\n" +
+            $"• Serveur SQL cible  :  {o.ServerAddress}\n\n" +
+            $"• Réseau LAN / Auth  :  {(o.UseSqlAuth ? $"Auth SQL ({o.SqlUser})" : "Authentification Windows")}\n\n" +
+            $"• Raccourcis         :  Bureau={(o.CreateDesktopShortcut ? "Oui" : "Non")}, Menu Démarrer={(o.CreateStartMenuShortcut ? "Oui" : "Non")}";
+    }
+
     private async Task RefreshLanServersAsync(bool autoSelectIfFreshClient = false)
     {
         _btnRefreshLan.Enabled = false;
-        _lblTestResult.ForeColor = Color.FromArgb(30, 92, 148);
+        _lblTestResult.ForeColor = Color.FromArgb(21, 98, 163);
         _lblTestResult.Text = "Scan du réseau local en cours...";
 
         try
@@ -620,9 +866,7 @@ public sealed class SetupWizardForm : Form
             _lanServers = await LanServerScanner.ScanAsync();
             _lvLanServers.Items.Clear();
             foreach (var s in _lanServers)
-            {
                 _lvLanServers.Items.Add(new ListViewItem([s.HostName, s.IpAddress, s.SuggestedServerAddress, s.Source]));
-            }
 
             if (_lanServers.Count > 0)
             {
@@ -632,7 +876,7 @@ public sealed class SetupWizardForm : Form
                 if (autoSelectIfFreshClient && remoteHit != null)
                 {
                     _rbClient.Checked = true;
-                    _lblDetectionBanner.Text = $"Serveur GStock détecté sur le réseau : {remoteHit.HostName} ({remoteHit.IpAddress})";
+                    UpdateModeControls();
                 }
 
                 if (_lvLanServers.Items.Count > 0 && _lvLanServers.SelectedIndices.Count == 0)
@@ -673,7 +917,7 @@ public sealed class SetupWizardForm : Form
     private async Task TestClientConnectionAsync()
     {
         _btnTestClient.Enabled = false;
-        _lblTestResult.ForeColor = Color.FromArgb(30, 92, 148);
+        _lblTestResult.ForeColor = Color.FromArgb(21, 98, 163);
         _lblTestResult.Text = "Test de connexion en cours...";
 
         var (ok, msg) = await SqlNetworkConfigurator.TestConnectionAsync(
@@ -731,23 +975,14 @@ public sealed class SetupWizardForm : Form
     private async Task RunInstallationAsync()
     {
         var opts = CollectOptions();
-        if (string.IsNullOrWhiteSpace(opts.InstallDir))
+        if (opts.Mode == SetupInstallMode.Uninstall && MessageBox.Show(
+                this,
+                "Voulez-vous vraiment désinstaller GStockSW4 ?\n(La base de données SQL Server [gstock] sera conservée.)",
+                "Confirmation",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question) != DialogResult.Yes)
         {
-            MessageBox.Show(this, "Veuillez indiquer un dossier d'installation valide.", "GStockSW4", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
-        }
-
-        if (opts.Mode == SetupInstallMode.Uninstall)
-        {
-            if (MessageBox.Show(
-                    this,
-                    "Voulez-vous vraiment désinstaller GStockSW4 ?\n(La base de données SQL Server [gstock] sera conservée.)",
-                    "Confirmation",
-                    MessageBoxButtons.YesNo,
-                    MessageBoxIcon.Question) != DialogResult.Yes)
-            {
-                return;
-            }
         }
 
         if (opts.Mode == SetupInstallMode.Server && opts.ConfigureLanFirewallAndSql && !EnvironmentDetector.IsRunningAsAdministrator())
@@ -771,8 +1006,7 @@ public sealed class SetupWizardForm : Form
             opts.ConfigureLanFirewallAndSql = false;
         }
 
-        Hide();
-        var subtitle = opts.Mode switch
+        _lblProgSubtitle.Text = opts.Mode switch
         {
             SetupInstallMode.Server => "Installation Poste Serveur & Réseau GStockSW4",
             SetupInstallMode.Client => "Installation Poste Client Réseau GStockSW4",
@@ -780,42 +1014,41 @@ public sealed class SetupWizardForm : Form
             SetupInstallMode.Uninstall => "Désinstallation de GStockSW4",
             _ => "Configuration Réseau GStockSW4"
         };
+        ShowStep(4);
 
-        using var splashProgress = new SetupSplashProgressForm(subtitle);
-        splashProgress.Show();
-        Application.DoEvents();
-
-        var progress = new Progress<(int pct, string msg)>(p => splashProgress.UpdateProgress(p.pct, p.msg));
+        var progress = new Progress<(int pct, string msg)>(p =>
+        {
+            int clamped = Math.Clamp(p.pct, 0, 100);
+            _progBar.Value = clamped;
+            _lblProgPercent.Text = $"{clamped} %";
+            if (!string.IsNullOrWhiteSpace(p.msg))
+                _lblProgStatus.Text = p.msg;
+        });
 
         try
         {
             var res = await InstallerEngine.ExecuteAsync(opts, progress);
-            splashProgress.UpdateProgress(100, "Terminé.");
-            await Task.Delay(350);
-            splashProgress.Close();
+            _progBar.Value = 100;
+            _lblProgPercent.Text = "100 %";
+            _lblProgStatus.Text = "Terminé.";
+            await Task.Delay(300);
 
-            Show();
             if (!res.Success)
             {
                 MessageBox.Show(this, res.SummaryMessage, "Attention", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                ShowStep(3);
                 return;
             }
 
             _lblDoneSummary.Text = res.SummaryMessage;
             _chkLaunchAfter.Visible = opts.Mode != SetupInstallMode.Uninstall;
             _chkLaunchAfter.Checked = opts.Mode != SetupInstallMode.Uninstall;
-            _pnlWizardBody.Visible = false;
-            _pnlDoneView.Visible = true;
-            _btnInstall.Visible = false;
-            _btnCancel.Visible = false;
-            _btnElevate.Visible = false;
-            _btnFinish.Visible = true;
+            ShowStep(5);
         }
         catch (Exception ex)
         {
-            splashProgress.Close();
-            Show();
             MessageBox.Show(this, $"Erreur pendant l'installation :\n{ex.Message}", "Erreur d'installation", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            ShowStep(3);
         }
     }
 
@@ -843,22 +1076,108 @@ public sealed class SetupWizardForm : Form
     private void RelaunchAsAdministrator()
     {
         var selfPath = Environment.ProcessPath;
-        if (string.IsNullOrWhiteSpace(selfPath) || !File.Exists(selfPath))
-            return;
+        if (string.IsNullOrWhiteSpace(selfPath) || !File.Exists(selfPath)) return;
 
         try
         {
-            Process.Start(new ProcessStartInfo(selfPath)
-            {
-                UseShellExecute = true,
-                Verb = "runas"
-            });
+            Process.Start(new ProcessStartInfo(selfPath) { UseShellExecute = true, Verb = "runas" });
             Application.Exit();
         }
-        catch
+        catch { }
+    }
+
+    /// <summary>
+    /// Captures visual screenshots of each wizard step for automated verification.
+    /// </summary>
+    internal void CaptureWizardScreenshots(string outDir)
+    {
+        Directory.CreateDirectory(outDir);
+        StartPosition = FormStartPosition.Manual;
+        Location = new Point(-32000, -32000);
+        Show();
+        for (int s = 0; s <= 5; s++)
         {
-            // User declined UAC prompt
+            if (s == 4)
+            {
+                _progBar.Value = 65;
+                _lblProgPercent.Text = "65 %";
+                _lblProgStatus.Text = "Extraction de GStockSW4 et configuration réseau LAN...";
+            }
+            if (s == 5)
+                _lblDoneSummary.Text = "GStockSW4 installé avec succès dans C:\\Program Files\\GStockSW4.\nConfiguration réseau : Serveur (.\\SQLEXPRESS).";
+
+            ShowStep(s);
+            Refresh();
+            Application.DoEvents();
+            using var bmp = new Bitmap(Width, Height);
+            DrawToBitmap(bmp, new Rectangle(0, 0, Width, Height));
+            bmp.Save(Path.Combine(outDir, $"wizard_step_{s}.png"), ImageFormat.Png);
         }
+        Close();
+    }
+
+    private static SetupGradientLabel CreateSection(string title, int x, int y, int width) => new()
+    {
+        Text = title,
+        Location = new Point(x, y),
+        Size = new Size(width, 24),
+        LabelStyle = SetupLabelStyle.CenterLine,
+        ColorFrom = Color.FromArgb(96, 175, 207),
+        ColorTo = Color.FromArgb(53, 144, 194),
+        ForeColor = Color.FromArgb(21, 98, 163),
+        Font = new Font("Century Gothic", 9.5f, FontStyle.Bold),
+        TextAlign = ContentAlignment.MiddleCenter
+    };
+
+    private static SetupGradientLabel CreateFieldLabel(string text, int x, int y, int width, int height) => new()
+    {
+        Text = text,
+        Location = new Point(x, y),
+        Size = new Size(width, height),
+        LabelStyle = SetupLabelStyle.BottomLine,
+        ColorFrom = Color.FromArgb(96, 175, 207),
+        ColorTo = Color.FromArgb(53, 144, 194),
+        ForeColor = SystemColors.WindowText,
+        Font = new Font("Century Gothic", 8.8f, FontStyle.Bold),
+        TextAlign = ContentAlignment.MiddleCenter
+    };
+
+    private static Label CreateValueBox(string text, int x, int y, int width) => new()
+    {
+        Text = text,
+        Location = new Point(x, y),
+        Size = new Size(width, 26),
+        BackColor = Color.White,
+        BorderStyle = BorderStyle.FixedSingle,
+        ForeColor = Color.FromArgb(30, 42, 56),
+        Font = new Font("Arial", 9.0f, FontStyle.Bold),
+        TextAlign = ContentAlignment.MiddleLeft,
+        AutoEllipsis = true,
+        UseMnemonic = false,
+        Padding = new Padding(6, 0, 6, 0)
+    };
+
+    private static Panel CreateBorderedCard(int x, int y, int width, int height)
+    {
+        var panel = new Panel
+        {
+            Location = new Point(x, y),
+            Size = new Size(width, height),
+            BackColor = Color.White
+        };
+        panel.Paint += (_, e) =>
+        {
+            using var pen = new Pen(Color.FromArgb(69, 170, 242), 1f);
+            e.Graphics.DrawRectangle(pen, 0, 0, panel.Width - 1, panel.Height - 1);
+        };
+        return panel;
+    }
+
+    private static SetupGlowButton CreateBtn(string text, int x, int y, int width, int height, SetupButtonTone tone)
+    {
+        var b = new SetupGlowButton { Text = text, Location = new Point(x, y), Size = new Size(width, height) };
+        b.ApplyTone(tone);
+        return b;
     }
 
     private static string GenerateSessionPassword()

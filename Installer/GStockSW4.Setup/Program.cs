@@ -16,6 +16,14 @@ internal static class Program
             return VerifyInstallerAsync().GetAwaiter().GetResult();
         }
 
+        int capIdx = Array.FindIndex(args, a => string.Equals(a, "--capture-wizard", StringComparison.OrdinalIgnoreCase));
+        if (capIdx >= 0 && capIdx + 1 < args.Length)
+        {
+            using var wiz = new SetupWizardForm();
+            wiz.CaptureWizardScreenshots(args[capIdx + 1]);
+            return 0;
+        }
+
         bool uninstall = args.Any(a => string.Equals(a, "--uninstall", StringComparison.OrdinalIgnoreCase));
         Application.Run(new SetupWizardForm(uninstall));
         return 0;
