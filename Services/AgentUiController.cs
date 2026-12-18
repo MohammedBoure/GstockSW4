@@ -243,7 +243,26 @@ public sealed class AgentUiController
         switch (ctrl)
         {
             case TextBoxBase tb:
-                tb.Text = value;
+                bool submitEnter = value.EndsWith('\n') || value.EndsWith('\r');
+                tb.Text = submitEnter ? value.TrimEnd('\r', '\n') : value;
+                if (submitEnter && tb.IsHandleCreated)
+                {
+                    tb.Focus();
+                    PostMessage(tb.Handle, 0x0100, (IntPtr)Keys.Return, IntPtr.Zero);
+                }
+                break;
+            case LookupTextBox ltb:
+                bool ltbEnter = value.EndsWith('\n') || value.EndsWith('\r');
+                ltb.Text = ltbEnter ? value.TrimEnd('\r', '\n') : value;
+                if (ltbEnter)
+                {
+                    var innerTb = ltb.Controls.OfType<TextBox>().FirstOrDefault();
+                    if (innerTb != null && innerTb.IsHandleCreated)
+                    {
+                        innerTb.Focus();
+                        PostMessage(innerTb.Handle, 0x0100, (IntPtr)Keys.Return, IntPtr.Zero);
+                    }
+                }
                 break;
             case ComboBox cb:
                 int matchIdx = cb.FindStringExact(value);
@@ -564,6 +583,9 @@ public sealed class AgentUiController
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool PrintWindow(IntPtr hwnd, IntPtr hdcBlt, uint nFlags);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
     private static Bitmap RenderFormBitmap(Form f)
     {

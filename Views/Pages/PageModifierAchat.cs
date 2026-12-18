@@ -23,6 +23,11 @@ public partial class PageModifierAchat : UserControl
 
     private void WireEvents()
     {
+        SplitView6.Dock = DockStyle.Left;
+        SplitView6.Width = 449;
+        p18.BringToFront();
+        if (Edit84.Width > 180) Edit84.Width = 180;
+
         DBGrid14.AutoGenerateColumns = false;
         DBGrid13.AutoGenerateColumns = false;
         DBGrid13.DataSource = _lines;

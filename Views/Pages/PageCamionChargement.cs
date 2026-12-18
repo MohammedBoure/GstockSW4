@@ -28,6 +28,10 @@ public partial class PageCamionChargement : UserControl
 
     private void WireEvents()
     {
+        SplitView4.Dock = DockStyle.Left;
+        SplitView4.Width = 332;
+        P25.BringToFront();
+
         DBGrid16.AutoGenerateColumns = false;
         DBGrid15.AutoGenerateColumns = false;
         DBGrid15.DataSource = _cart;

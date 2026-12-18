@@ -38,7 +38,8 @@ public partial class PosCounterForm : Form
         foreach (DataGridViewColumn col in DBGrid4.Columns)
         {
             if (string.IsNullOrWhiteSpace(col.HeaderText) ||
-                col.DataPropertyName is "Qt" or "Alert" or "qt" or "al")
+                col.DataPropertyName is "Qt" or "Alert" or "qt" or "al" ||
+                col.HeaderText is "qt" or "al")
             {
                 col.Visible = false;
             }
@@ -80,6 +81,18 @@ public partial class PosCounterForm : Form
         };
 
         DBGrid4.SelectionChanged += (_, _) => PreviewSelectedLine();
+        DBGrid4.CellEndEdit += (_, e) =>
+        {
+            if (e.RowIndex < 0 || e.RowIndex >= _cart.Count) return;
+            var line = _cart[e.RowIndex];
+            line.Mont = StockHelper.ComputeLineAmount(line.Pv, line.Qv, line.Uv, 0, line.Rms);
+            line.Mt = (double)line.Mont;
+            line.Profi = Math.Round((line.Pv - line.Pa) * StockHelper.EffectiveQty(line.Qv, line.Uv, 0), 2);
+            DBGrid4.Refresh();
+            PreviewSelectedLine();
+            RecalculateTotals();
+            UpdatePoleDisplay();
+        };
         AdvGlowButton24.Click += (_, _) => PickProductFromList();
         AdvGlowButton7.Click += (_, _) => PickProductFromList();
         AdvMetroButton25.Click += (_, _) => PickProductFromList();
@@ -275,6 +288,7 @@ public partial class PosCounterForm : Form
         if (ScaleBarcodeParser.TryParse(clean, null, out var scaleRes))
         {
             var scaleProd = await _prodRepo.GetByRefAsync(scaleRes.PluTrimmed)
+                ?? await _prodRepo.GetByRefAsync(scaleRes.PluTrimmed.PadLeft(4, '0'))
                 ?? await _prodRepo.GetByRefAsync(scaleRes.PluPadded5)
                 ?? await _prodRepo.GetByBarcodeAsync(scaleRes.PluPadded5);
             if (scaleProd != null)

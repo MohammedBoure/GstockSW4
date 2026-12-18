@@ -30,6 +30,10 @@ public partial class PageAchat : UserControl
 
     private void WireEvents()
     {
+        SplitView3.Dock = DockStyle.Left;
+        SplitView3.Width = 332;
+        p13.BringToFront();
+
         DBGrid11.AutoGenerateColumns = false;
         DBGrid12.AutoGenerateColumns = false;
         DBGrid12.DataSource = _cart;

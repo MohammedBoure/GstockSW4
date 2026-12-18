@@ -24,6 +24,8 @@ public partial class UserPermissionsForm : Form
 
         foreach (var btn in toggleButtons)
         {
+            btn.Size = new Size(Math.Max(btn.Width, 56), Math.Max(btn.Height, 26));
+            btn.Font = UiFontStore.GetFont("Segoe UI", 8.5f, FontStyle.Bold);
             btn.Tag = true;
             ApplyStateVisual(btn, true);
             btn.Click += (_, _) =>
