@@ -21,6 +21,8 @@ public partial class PageStockDetails : UserControl
     private void WireEvents()
     {
         DBAdvGrid3.AutoGenerateColumns = false;
+        foreach (DataGridViewColumn col in DBAdvGrid3.Columns)
+            if (string.IsNullOrWhiteSpace(col.HeaderText)) col.Visible = false;
 
         LUCombo4.Items.Clear();
         LUCombo4.Items.AddRange(["Désignation", "Référence", "Qté croissante", "Qté décroissante"]);

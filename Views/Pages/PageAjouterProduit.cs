@@ -27,6 +27,8 @@ public partial class PageAjouterProduit : UserControl
     {
         DBGrid2.AutoGenerateColumns = false;
         DBGrid2.BringToFront();
+        ToggleSwitch26.Checked = true;
+        ToggleSwitch31.Checked = true;
 
         VisibleChanged += async (_, _) =>
         {
@@ -206,6 +208,8 @@ public partial class PageAjouterProduit : UserControl
         Edit15.Text = "1";
         Edit78.Text = "1";
         AdvLUEdit41.Text = "0";
+        ToggleSwitch26.Checked = true;
+        ToggleSwitch31.Checked = true;
         _photoPath = string.Empty;
         Image2.Image = null;
         await AssignNextRefAsync();
