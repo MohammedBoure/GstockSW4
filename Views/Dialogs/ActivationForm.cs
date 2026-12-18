@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Windows.Forms;
+using GStockSW4.Controls;
 using GStockSW4.Models;
 using GStockSW4.Services;
 
@@ -10,115 +11,65 @@ namespace GStockSW4.Views.Dialogs;
 /// </summary>
 public sealed class ActivationForm : Form
 {
-    private readonly Label _lblBanner = new();
     private readonly Label _lblDetails = new();
-    private readonly TextBox _txtMachineId = new();
-    private readonly TextBox _txtLicenseKey = new();
-    private readonly Button _btnActivate = new();
+    private LookupTextBox _txtMachineId = null!;
+    private TextBox _txtLicenseKey = null!;
+    private GlowButton _btnActivate = null!;
 
     public ActivationForm()
     {
-        Text = "Activation de Licence — GStockSW4";
-        ClientSize = new Size(560, 355);
-        StartPosition = FormStartPosition.CenterParent;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = false;
-        MinimizeBox = false;
-        BackColor = Color.FromArgb(245, 248, 252);
-        Font = new Font("Segoe UI", 9.5f);
-        KeyPreview = true;
-
+        GStockDialogTheme.ApplyDialogChrome(this, "Activation & Licence — GStockSW4", 570, 368);
         BuildUi();
         Load += async (_, _) => await RefreshStatusAsync();
-        KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) Close(); };
     }
 
     private void BuildUi()
     {
-        var header = new Panel { Dock = DockStyle.Top, Height = 56, BackColor = Color.FromArgb(21, 98, 163), Padding = new Padding(16, 10, 16, 8) };
-        _lblBanner.Dock = DockStyle.Fill;
-        _lblBanner.ForeColor = Color.White;
-        _lblBanner.Font = new Font("Segoe UI", 12f, FontStyle.Bold);
-        _lblBanner.Text = "Activation & Licence — GStockSW4";
-        _lblBanner.UseMnemonic = false;
-        _lblBanner.TextAlign = ContentAlignment.MiddleLeft;
-        header.Controls.Add(_lblBanner);
+        var secStatus = GStockDialogTheme.CreateSectionHeader("Statut & Licence", 16, 46, 538);
 
-        _lblDetails.Location = new Point(18, 68);
-        _lblDetails.Size = new Size(524, 38);
-        _lblDetails.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+        _lblDetails.Location = new Point(18, 74);
+        _lblDetails.Size = new Size(534, 34);
+        _lblDetails.BackColor = SystemColors.Control;
+        _lblDetails.Font = UiFontStore.GetFont("Arial", 9.5f, FontStyle.Bold);
+        _lblDetails.TextAlign = ContentAlignment.MiddleCenter;
 
-        var lblMachine = new Label { Text = "Code Machine (à envoyer au fournisseur) :", Location = new Point(18, 114), Size = new Size(340, 22), Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
-        _txtMachineId.Name = "txtMachineId";
-        _txtMachineId.Location = new Point(18, 138);
-        _txtMachineId.Size = new Size(416, 28);
-        _txtMachineId.ReadOnly = true;
-        _txtMachineId.Font = new Font("Consolas", 11f, FontStyle.Bold);
-        _txtMachineId.BackColor = Color.White;
+        var lblMachine = GStockDialogTheme.CreateFieldLabel("Code Machine", 16, 118, 150, 26);
+        _txtMachineId = GStockDialogTheme.CreateTextBox("txtMachineId", 174, 118, 268, 26, readOnly: true);
+        _txtMachineId.TextAlign = HorizontalAlignment.Center;
+        _txtMachineId.Font = UiFontStore.GetFont("Consolas", 10.5f, FontStyle.Bold);
 
-        var btnCopyMachine = new Button
-        {
-            Text = "Copier",
-            Location = new Point(442, 137),
-            Size = new Size(100, 30),
-            FlatStyle = FlatStyle.Flat,
-            BackColor = Color.FromArgb(45, 152, 218),
-            ForeColor = Color.White,
-            Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-            Cursor = Cursors.Hand
-        };
+        var btnCopyMachine = GStockDialogTheme.CreateButton("Copier", 450, 116, 104, 30, GStockButtonTone.Sky);
         btnCopyMachine.Click += (_, _) =>
         {
             if (!string.IsNullOrWhiteSpace(_txtMachineId.Text))
             {
                 Clipboard.SetText(_txtMachineId.Text);
-                MessageBox.Show("Code Machine copié.", "Copie", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                SuccessMessageForm.ShowMessage("Code Machine copié dans le presse-papiers.", this);
             }
         };
 
-        var lblKey = new Label { Text = "Clé d'activation (GS4-...) :", Location = new Point(18, 178), Size = new Size(300, 22), Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
-        _txtLicenseKey.Name = "txtLicenseKey";
-        _txtLicenseKey.Location = new Point(18, 202);
-        _txtLicenseKey.Size = new Size(416, 68);
-        _txtLicenseKey.Multiline = true;
-        _txtLicenseKey.Font = new Font("Consolas", 9.5f);
-        _txtLicenseKey.BackColor = Color.White;
+        var secKey = GStockDialogTheme.CreateSectionHeader("Clé d'activation (GS4-...)", 16, 158, 538);
 
-        var btnPasteKey = new Button
-        {
-            Text = "Coller",
-            Location = new Point(442, 202),
-            Size = new Size(100, 32),
-            FlatStyle = FlatStyle.Flat,
-            BackColor = Color.White
-        };
+        var (keyBorder, keyBox) = GStockDialogTheme.CreateMultilineBox("txtLicenseKey", 16, 190, 426, 90, font: UiFontStore.GetFont("Consolas", 9.5f));
+        _txtLicenseKey = keyBox;
+
+        var btnPasteKey = GStockDialogTheme.CreateButton("Coller", 450, 190, 104, 36, GStockButtonTone.Sky);
         btnPasteKey.Click += (_, _) => { if (Clipboard.ContainsText()) _txtLicenseKey.Text = Clipboard.GetText().Trim(); };
 
-        _btnActivate.Name = "btnActivate";
-        _btnActivate.Text = "Activer maintenant | تفعيل";
-        _btnActivate.Location = new Point(18, 290);
-        _btnActivate.Size = new Size(360, 42);
-        _btnActivate.FlatStyle = FlatStyle.Flat;
-        _btnActivate.BackColor = Color.FromArgb(39, 174, 96);
-        _btnActivate.ForeColor = Color.White;
-        _btnActivate.Font = new Font("Segoe UI", 10.5f, FontStyle.Bold);
-        _btnActivate.Cursor = Cursors.Hand;
+        _btnActivate = GStockDialogTheme.CreateButton(
+            "Activer maintenant | تفعيل",
+            16, 300, 386, 48,
+            GStockButtonTone.ConfirmGreen,
+            null,
+            "btnActivate");
         _btnActivate.Click += async (_, _) => await ActivateKeyAsync();
 
-        var btnClose = new Button
-        {
-            Text = "Fermer (ESC)",
-            Location = new Point(388, 290),
-            Size = new Size(154, 42),
-            FlatStyle = FlatStyle.Flat,
-            BackColor = Color.FromArgb(225, 232, 240),
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold)
-        };
+        var btnClose = GStockDialogTheme.CreateButton("Fermer (ESC)", 410, 300, 144, 48, GStockButtonTone.DangerRed);
         btnClose.Click += (_, _) => Close();
 
         Controls.AddRange([
-            btnClose, _btnActivate, btnPasteKey, _txtLicenseKey, lblKey,
-            btnCopyMachine, _txtMachineId, lblMachine, _lblDetails, header
+            secStatus, _lblDetails, lblMachine, _txtMachineId, btnCopyMachine,
+            secKey, keyBorder, btnPasteKey, _btnActivate, btnClose
         ]);
     }
 

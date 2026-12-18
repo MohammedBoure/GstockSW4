@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Globalization;
 using System.Windows.Forms;
+using GStockSW4.Controls;
 using GStockSW4.Data;
 using GStockSW4.Models;
 using GStockSW4.Services;
@@ -30,18 +31,13 @@ public partial class SettingsForm : Form
         AdvGlowButton1.Click += (_, _) =>
             MessageBox.Show("Action protégée : utilisez l'outil d'administration SQL pour réinitialiser la base.", "Sécurité", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
-        var btnHwMcp = new Button
-        {
-            Text = "Matériel POS & MCP...",
-            Location = new Point(14, 10),
-            Size = new Size(168, 28),
-            BackColor = Color.FromArgb(30, 92, 148),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
-            Cursor = Cursors.Hand
-        };
-        btnHwMcp.FlatAppearance.BorderSize = 0;
+        var btnHwMcp = GStockDialogTheme.CreateButton(
+            "Matériel POS & MCP...",
+            14, 10, 175, 30,
+            GStockButtonTone.Sky,
+            "img_1c8b53c1811c.png",
+            "btnHwMcp");
+        btnHwMcp.Font = UiFontStore.GetFont("Century Gothic", 8.5f, FontStyle.Bold);
         btnHwMcp.Click += (_, _) =>
         {
             using var dlg = new HardwareAndMcpSettingsForm();

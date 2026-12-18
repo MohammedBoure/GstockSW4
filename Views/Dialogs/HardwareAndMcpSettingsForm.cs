@@ -17,28 +17,28 @@ public sealed class HardwareAndMcpSettingsForm : Form
 {
     private HardwareSettings _settings;
 
-    private readonly ComboBox _cmbDocPrinter;
-    private readonly ComboBox _cmbPosPrinter;
-    private readonly ComboBox _cmbPosPaper;
+    private readonly LookupComboBox _cmbDocPrinter;
+    private readonly LookupComboBox _cmbPosPrinter;
+    private readonly LookupComboBox _cmbPosPaper;
     private readonly CheckBox _chkPosAutoPrint;
     private readonly CheckBox _chkPosEscPos;
-    private readonly ComboBox _cmbBarcodePrinter;
-    private readonly ComboBox _cmbBarcodeSymbology;
+    private readonly LookupComboBox _cmbBarcodePrinter;
+    private readonly LookupComboBox _cmbBarcodeSymbology;
     private readonly CheckBox _chkDrawerEnabled;
     private readonly CheckBox _chkDrawerAutoOpen;
-    private readonly ComboBox _cmbDrawerPrinter;
+    private readonly LookupComboBox _cmbDrawerPrinter;
     private readonly Label _lblHardwareTestStatus;
 
-    private readonly ComboBox _cmbScaleMode;
-    private readonly TextBox _txtScaleIp;
-    private readonly ComboBox _cmbScaleCom;
-    private readonly TextBox _txtWeightPrefixes;
-    private readonly TextBox _txtPricePrefixes;
-    private readonly TextBox _txtScaleTestCode;
+    private readonly LookupComboBox _cmbScaleMode;
+    private readonly LookupTextBox _txtScaleIp;
+    private readonly LookupComboBox _cmbScaleCom;
+    private readonly LookupTextBox _txtWeightPrefixes;
+    private readonly LookupTextBox _txtPricePrefixes;
+    private readonly LookupTextBox _txtScaleTestCode;
     private readonly Label _lblScaleTestResult;
     private readonly Label _lblAclasStatus;
     private readonly CheckBox _chkPoleEnabled;
-    private readonly ComboBox _cmbPoleCom;
+    private readonly LookupComboBox _cmbPoleCom;
 
     private readonly Label _lblBridgeStatus;
     private readonly TextBox _txtMcpJson;
@@ -47,95 +47,74 @@ public sealed class HardwareAndMcpSettingsForm : Form
     {
         _settings = HardwareSettings.Load();
 
-        Text = "Matériel POS, Imprimantes, Balance & Serveur MCP — GStockSW4";
-        ClientSize = new Size(700, 520);
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = false;
-        MinimizeBox = false;
-        StartPosition = FormStartPosition.CenterParent;
-        BackColor = Color.FromArgb(245, 248, 252);
-        Font = UiFontStore.GetFont("Segoe UI", 9.5f);
+        GStockDialogTheme.ApplyDialogChrome(this, "Configuration Matériel POS, Balance & Serveur MCP", 720, 540);
 
-        var ico = UiImageStore.GetAppIcon();
-        if (ico != null) Icon = ico;
-
-        var header = new Panel { Dock = DockStyle.Top, Height = 52, BackColor = Color.FromArgb(30, 92, 148) };
-        header.Controls.Add(new Label
+        var pager = new OfficePager
         {
-            Dock = DockStyle.Fill,
-            ForeColor = Color.White,
-            Font = UiFontStore.GetFont("Segoe UI", 12f, FontStyle.Bold),
-            Text = "   Configuration Matériel POS & Serveur MCP (Agents IA)",
-            TextAlign = ContentAlignment.MiddleLeft,
-            UseMnemonic = false
-        });
-        Controls.Add(header);
-
-        var tabs = new TabControl
-        {
-            Location = new Point(12, 62),
-            Size = new Size(676, 404),
-            Font = UiFontStore.GetFont("Segoe UI", 9.5f)
+            Location = new Point(12, 44),
+            Size = new Size(696, 424),
+            ShowTabs = true,
+            TabHeight = 32,
+            TabFont = UiFontStore.GetFont("Century Gothic", 9.2f, FontStyle.Bold),
+            TabBarBackColor = Color.FromArgb(79, 144, 194),
+            TabBarBackColorTo = Color.FromArgb(53, 144, 194),
+            TabNormalColor = Color.Transparent,
+            TabHoverColor = Color.FromArgb(69, 170, 242),
+            TabSelectedColor = SystemColors.Control,
+            TabTextColor = Color.White,
+            TabHoverTextColor = Color.White,
+            TabSelectedTextColor = Color.FromArgb(21, 98, 163),
+            PageBackColor = SystemColors.Control,
+            PageBorderColor = Color.FromArgb(69, 170, 242)
         };
 
         var printers = RawPrinterService.GetInstalledPrinters().ToArray();
         var comPorts = SerialHardwareService.ListComPorts().ToArray();
 
         // Tab 1: Imprimantes & Tiroir
-        var tabPrint = new TabPage("Imprimantes & Tiroir-Caisse") { BackColor = Color.White, Padding = new Padding(12) };
+        var tabPrint = new OfficePage { PageKey = "tabPrint", PageTitle = "Imprimantes & Tiroir-Caisse", BackColor = SystemColors.Control };
 
-        _cmbDocPrinter = AddPrinterRow(tabPrint, "Imprimante Documents (A4/A5) :", 18, printers, _settings.DocumentPrinterName);
-        _cmbPosPrinter = AddPrinterRow(tabPrint, "Imprimante Tickets Comptoir :", 54, printers, _settings.PosPrinterName);
+        tabPrint.Controls.Add(GStockDialogTheme.CreateSectionHeader("Imprimantes & Format Ticket", 14, 10, 668));
+        _cmbDocPrinter = AddPrinterRow(tabPrint, "Imprimante Documents :", 42, printers, _settings.DocumentPrinterName);
+        _cmbPosPrinter = AddPrinterRow(tabPrint, "Imprimante Tickets POS :", 76, printers, _settings.PosPrinterName);
 
-        tabPrint.Controls.Add(new Label { Text = "Largeur Ticket :", Location = new Point(16, 92), Size = new Size(120, 22) });
-        _cmbPosPaper = new ComboBox { Location = new Point(235, 89), Size = new Size(120, 25), DropDownStyle = ComboBoxStyle.DropDownList };
+        tabPrint.Controls.Add(GStockDialogTheme.CreateFieldLabel("Largeur Ticket", 14, 110, 210, 26));
+        _cmbPosPaper = new LookupComboBox { Location = new Point(232, 110), Size = new Size(130, 26), DropDownStyle = ComboBoxStyle.DropDownList, Font = UiFontStore.GetFont("Arial", 9.2f, FontStyle.Bold) };
         _cmbPosPaper.Items.AddRange(["80 mm", "58 mm"]);
         _cmbPosPaper.SelectedIndex = _settings.PosPaperWidthMm == 58 ? 1 : 0;
         tabPrint.Controls.Add(_cmbPosPaper);
 
-        _chkPosAutoPrint = new CheckBox { Text = "Imprimer automatiquement après validation POS", Location = new Point(16, 124), Size = new Size(340, 24), Checked = _settings.PosAutoPrintOnSale };
-        _chkPosEscPos = new CheckBox { Text = "Mode thermique RAW ESC/POS", Location = new Point(370, 124), Size = new Size(270, 24), Checked = _settings.PosUseRawEscPos };
+        _chkPosAutoPrint = new CheckBox { Text = "Impression auto après validation POS", Location = new Point(16, 144), Size = new Size(320, 24), Font = UiFontStore.GetFont("Arial", 9.0f, FontStyle.Bold), Checked = _settings.PosAutoPrintOnSale };
+        _chkPosEscPos = new CheckBox { Text = "Mode thermique RAW ESC/POS", Location = new Point(365, 144), Size = new Size(300, 24), Font = UiFontStore.GetFont("Arial", 9.0f, FontStyle.Bold), Checked = _settings.PosUseRawEscPos };
         tabPrint.Controls.AddRange([_chkPosAutoPrint, _chkPosEscPos]);
 
-        _cmbBarcodePrinter = AddPrinterRow(tabPrint, "Imprimante Étiquettes Code-barres :", 162, printers, _settings.BarcodePrinterName);
+        _cmbBarcodePrinter = AddPrinterRow(tabPrint, "Imprimante Code-barres :", 176, printers, _settings.BarcodePrinterName);
 
-        tabPrint.Controls.Add(new Label { Text = "Symbologie par défaut :", Location = new Point(16, 200), Size = new Size(190, 22) });
-        _cmbBarcodeSymbology = new ComboBox { Location = new Point(235, 197), Size = new Size(180, 25), DropDownStyle = ComboBoxStyle.DropDownList };
+        tabPrint.Controls.Add(GStockDialogTheme.CreateFieldLabel("Symbologie", 14, 210, 210, 26));
+        _cmbBarcodeSymbology = new LookupComboBox { Location = new Point(232, 210), Size = new Size(180, 26), DropDownStyle = ComboBoxStyle.DropDownList, Font = UiFontStore.GetFont("Arial", 9.2f, FontStyle.Bold) };
         _cmbBarcodeSymbology.Items.AddRange(["Auto", "Ean13", "Code128", "Code39"]);
         _cmbBarcodeSymbology.SelectedItem = _settings.BarcodeDefaultSymbology;
         if (_cmbBarcodeSymbology.SelectedIndex < 0) _cmbBarcodeSymbology.SelectedIndex = 0;
         tabPrint.Controls.Add(_cmbBarcodeSymbology);
 
-        _chkDrawerEnabled = new CheckBox { Text = "Tiroir-caisse activé (RJ11 ESC/POS)", Location = new Point(16, 242), Size = new Size(290, 24), Checked = _settings.CashDrawerEnabled };
-        _chkDrawerAutoOpen = new CheckBox { Text = "Ouvrir automatiquement à la validation POS", Location = new Point(320, 242), Size = new Size(330, 24), Checked = _settings.CashDrawerAutoOpenOnPosSale };
+        tabPrint.Controls.Add(GStockDialogTheme.CreateSectionHeader("Tiroir-Caisse (RJ11)", 14, 246, 668));
+        _chkDrawerEnabled = new CheckBox { Text = "Tiroir-caisse activé (RJ11 ESC/POS)", Location = new Point(16, 274), Size = new Size(300, 24), Font = UiFontStore.GetFont("Arial", 9.0f, FontStyle.Bold), Checked = _settings.CashDrawerEnabled };
+        _chkDrawerAutoOpen = new CheckBox { Text = "Ouvrir automatiquement à la vente POS", Location = new Point(330, 274), Size = new Size(340, 24), Font = UiFontStore.GetFont("Arial", 9.0f, FontStyle.Bold), Checked = _settings.CashDrawerAutoOpenOnPosSale };
         tabPrint.Controls.AddRange([_chkDrawerEnabled, _chkDrawerAutoOpen]);
 
-        _cmbDrawerPrinter = AddPrinterRow(tabPrint, "Imprimante reliée au tiroir :", 276, printers, _settings.CashDrawerPrinterName);
+        _cmbDrawerPrinter = AddPrinterRow(tabPrint, "Imprimante Tiroir :", 304, printers, _settings.CashDrawerPrinterName);
 
-        var btnTestPos = new Button
+        var btnTestPos = GStockDialogTheme.CreateButton("Tester Ticket POS", 14, 340, 165, 38, GStockButtonTone.Sky, null, "btnTestPos");
+        var btnTestDrawer = GStockDialogTheme.CreateButton("Tester Ouverture Tiroir", 186, 340, 185, 38, GStockButtonTone.Sky, null, "btnTestDrawer");
+        _lblHardwareTestStatus = new Label
         {
-            Text = "Tester Ticket POS",
-            Location = new Point(16, 318),
-            Size = new Size(145, 32),
-            BackColor = Color.FromArgb(46, 134, 193),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Font = UiFontStore.GetFont("Segoe UI", 8.8f, FontStyle.Bold)
+            Location = new Point(378, 340),
+            Size = new Size(304, 38),
+            BackColor = SystemColors.Control,
+            ForeColor = Color.FromArgb(21, 98, 163),
+            Font = UiFontStore.GetFont("Arial", 8.8f, FontStyle.Bold),
+            TextAlign = ContentAlignment.MiddleLeft
         };
-        btnTestPos.FlatAppearance.BorderSize = 0;
-
-        var btnTestDrawer = new Button
-        {
-            Text = "Tester Ouverture Tiroir",
-            Location = new Point(168, 318),
-            Size = new Size(175, 32),
-            BackColor = Color.FromArgb(30, 92, 148),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Font = UiFontStore.GetFont("Segoe UI", 8.8f, FontStyle.Bold)
-        };
-        btnTestDrawer.FlatAppearance.BorderSize = 0;
-        _lblHardwareTestStatus = new Label { Location = new Point(350, 318), Size = new Size(305, 34), ForeColor = Color.FromArgb(65, 82, 102) };
 
         btnTestPos.Click += (_, _) =>
         {
@@ -177,57 +156,73 @@ public sealed class HardwareAndMcpSettingsForm : Form
             _lblHardwareTestStatus.Text = msg;
         };
         tabPrint.Controls.AddRange([btnTestPos, btnTestDrawer, _lblHardwareTestStatus]);
-        tabs.TabPages.Add(tabPrint);
+        pager.AddPage(tabPrint);
 
         // Tab 2: Balance & Afficheur Client
-        var tabScale = new TabPage("Balance & Afficheur Client") { BackColor = Color.White, Padding = new Padding(12) };
-        tabScale.Controls.Add(new Label { Text = "Mode Balance :", Location = new Point(16, 20), Size = new Size(150, 22) });
-        _cmbScaleMode = new ComboBox { Location = new Point(175, 17), Size = new Size(200, 25), DropDownStyle = ComboBoxStyle.DropDownList };
+        var tabScale = new OfficePage { PageKey = "tabScale", PageTitle = "Balance & Afficheur Client", BackColor = SystemColors.Control };
+
+        tabScale.Controls.Add(GStockDialogTheme.CreateSectionHeader("Balance & Codes-barres EAN-13", 14, 10, 668));
+        tabScale.Controls.Add(GStockDialogTheme.CreateFieldLabel("Mode Balance", 14, 42, 155, 26));
+        _cmbScaleMode = new LookupComboBox { Location = new Point(176, 42), Size = new Size(200, 26), DropDownStyle = ComboBoxStyle.DropDownList, Font = UiFontStore.GetFont("Arial", 9.2f, FontStyle.Bold) };
         _cmbScaleMode.Items.AddRange(["BarcodeOnly", "AclasSdk", "SerialCom"]);
         _cmbScaleMode.SelectedItem = _settings.ScaleMode;
         if (_cmbScaleMode.SelectedIndex < 0) _cmbScaleMode.SelectedIndex = 0;
 
-        tabScale.Controls.Add(new Label { Text = "IP Balance (Aclas) :", Location = new Point(16, 56), Size = new Size(150, 22) });
-        _txtScaleIp = new TextBox { Location = new Point(175, 53), Size = new Size(160, 24), Text = _settings.ScaleIpAddress };
+        tabScale.Controls.Add(GStockDialogTheme.CreateFieldLabel("IP Balance (Aclas)", 14, 78, 155, 26));
+        _txtScaleIp = GStockDialogTheme.CreateTextBox("txtScaleIp", 176, 78, 175, 26);
+        _txtScaleIp.Text = _settings.ScaleIpAddress;
 
-        tabScale.Controls.Add(new Label { Text = "Port COM :", Location = new Point(355, 56), Size = new Size(80, 22) });
-        _cmbScaleCom = new ComboBox { Location = new Point(440, 53), Size = new Size(120, 25), DropDownStyle = ComboBoxStyle.DropDown };
+        tabScale.Controls.Add(GStockDialogTheme.CreateFieldLabel("Port COM", 370, 78, 100, 26));
+        _cmbScaleCom = new LookupComboBox { Location = new Point(478, 78), Size = new Size(130, 26), DropDownStyle = ComboBoxStyle.DropDown, Font = UiFontStore.GetFont("Arial", 9.2f, FontStyle.Bold) };
         _cmbScaleCom.Items.AddRange(comPorts);
         _cmbScaleCom.Text = _settings.ScaleComPort;
 
-        tabScale.Controls.Add(new Label { Text = "Préfixes Poids (EAN-13) :", Location = new Point(16, 92), Size = new Size(160, 22) });
-        _txtWeightPrefixes = new TextBox { Location = new Point(175, 89), Size = new Size(120, 24), Text = _settings.ScaleWeightPrefixes };
-        tabScale.Controls.Add(new Label { Text = "Préfixes Prix :", Location = new Point(315, 92), Size = new Size(105, 22) });
-        _txtPricePrefixes = new TextBox { Location = new Point(425, 89), Size = new Size(135, 24), Text = _settings.ScalePricePrefixes };
+        tabScale.Controls.Add(GStockDialogTheme.CreateFieldLabel("Préfixes Poids", 14, 114, 155, 26));
+        _txtWeightPrefixes = GStockDialogTheme.CreateTextBox("txtWeightPrefixes", 176, 114, 150, 26);
+        _txtWeightPrefixes.Text = _settings.ScaleWeightPrefixes;
+
+        tabScale.Controls.Add(GStockDialogTheme.CreateFieldLabel("Préfixes Prix", 340, 114, 130, 26));
+        _txtPricePrefixes = GStockDialogTheme.CreateTextBox("txtPricePrefixes", 478, 114, 130, 26);
+        _txtPricePrefixes.Text = _settings.ScalePricePrefixes;
 
         var sdk = AclasScaleService.GetSdkStatus();
         _lblAclasStatus = new Label
         {
-            Location = new Point(16, 128),
-            Size = new Size(640, 24),
+            Location = new Point(14, 150),
+            Size = new Size(668, 22),
+            BackColor = SystemColors.Control,
             ForeColor = sdk.DllPresent ? Color.FromArgb(22, 130, 76) : Color.DarkOrange,
+            Font = UiFontStore.GetFont("Arial", 9.0f, FontStyle.Bold),
             Text = $"SDK Aclas : {sdk.Summary}"
         };
 
-        var btnExportPlu = new Button
-        {
-            Text = "Exporter Table PLU Aclas (.txt)...",
-            Location = new Point(16, 158),
-            Size = new Size(240, 30),
-            BackColor = Color.FromArgb(232, 242, 252),
-            FlatStyle = FlatStyle.Flat
-        };
+        var btnExportPlu = GStockDialogTheme.CreateButton("Exporter Table PLU Aclas (.txt)...", 14, 180, 265, 34, GStockButtonTone.Sky);
         btnExportPlu.Click += async (_, _) => await ExportAclasPluAsync();
 
-        tabScale.Controls.Add(new Label { Text = "Test Code-barres Balance :", Location = new Point(16, 206), Size = new Size(175, 22) });
-        _txtScaleTestCode = new TextBox { Location = new Point(195, 203), Size = new Size(180, 24), Text = "2000012015002" };
-        var btnTestScaleCode = new Button { Text = "Analyser", Location = new Point(385, 202), Size = new Size(95, 26), BackColor = Color.FromArgb(30, 92, 148), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
-        btnTestScaleCode.FlatAppearance.BorderSize = 0;
-        _lblScaleTestResult = new Label { Location = new Point(16, 236), Size = new Size(640, 26), ForeColor = Color.FromArgb(65, 82, 102) };
+        tabScale.Controls.Add(GStockDialogTheme.CreateFieldLabel("Test Code Balance", 14, 226, 155, 26));
+        _txtScaleTestCode = GStockDialogTheme.CreateTextBox("txtScaleTestCode", 176, 226, 195, 26);
+        _txtScaleTestCode.Text = "2000012015002";
+        var btnTestScaleCode = GStockDialogTheme.CreateButton("Analyser", 380, 224, 110, 30, GStockButtonTone.PrimaryBlue);
+        _lblScaleTestResult = new Label
+        {
+            Location = new Point(14, 260),
+            Size = new Size(668, 24),
+            BackColor = SystemColors.Control,
+            ForeColor = Color.FromArgb(21, 98, 163),
+            Font = UiFontStore.GetFont("Arial", 9.0f, FontStyle.Bold)
+        };
         btnTestScaleCode.Click += (_, _) => TestScaleBarcode();
 
-        _chkPoleEnabled = new CheckBox { Text = "Activer afficheur client VFD (Port COM) :", Location = new Point(16, 282), Size = new Size(275, 24), Checked = _settings.PoleDisplayEnabled };
-        _cmbPoleCom = new ComboBox { Location = new Point(300, 281), Size = new Size(120, 25), DropDownStyle = ComboBoxStyle.DropDown };
+        tabScale.Controls.Add(GStockDialogTheme.CreateSectionHeader("Afficheur Client (VFD)", 14, 294, 668));
+        _chkPoleEnabled = new CheckBox
+        {
+            Text = "Activer afficheur client VFD (Port COM) :",
+            Location = new Point(16, 326),
+            Size = new Size(295, 24),
+            Font = UiFontStore.GetFont("Arial", 9.0f, FontStyle.Bold),
+            Checked = _settings.PoleDisplayEnabled
+        };
+        _cmbPoleCom = new LookupComboBox { Location = new Point(320, 325), Size = new Size(135, 26), DropDownStyle = ComboBoxStyle.DropDown, Font = UiFontStore.GetFont("Arial", 9.2f, FontStyle.Bold) };
         _cmbPoleCom.Items.AddRange(comPorts);
         _cmbPoleCom.Text = _settings.PoleDisplayComPort;
 
@@ -236,17 +231,20 @@ public sealed class HardwareAndMcpSettingsForm : Form
             _lblAclasStatus, btnExportPlu, _txtScaleTestCode, btnTestScaleCode, _lblScaleTestResult,
             _chkPoleEnabled, _cmbPoleCom
         ]);
-        tabs.TabPages.Add(tabScale);
+        pager.AddPage(tabScale);
 
         // Tab 3: Serveur MCP
-        var tabMcp = new TabPage("Serveur MCP (Agents IA)") { BackColor = Color.White, Padding = new Padding(12) };
+        var tabMcp = new OfficePage { PageKey = "tabMcp", PageTitle = "Serveur MCP (Agents IA)", BackColor = SystemColors.Control };
+        tabMcp.Controls.Add(GStockDialogTheme.CreateSectionHeader("Configuration Bridge & MCP (Agents IA)", 14, 10, 668));
+
         bool bridgeUp = AgentBridgeService.Instance.IsRunning;
         _lblBridgeStatus = new Label
         {
-            Location = new Point(16, 16),
-            Size = new Size(635, 44),
+            Location = new Point(14, 42),
+            Size = new Size(668, 42),
+            BackColor = SystemColors.Control,
             ForeColor = bridgeUp ? Color.FromArgb(22, 130, 76) : Color.DarkOrange,
-            Font = UiFontStore.GetFont("Segoe UI", 9.5f, FontStyle.Bold),
+            Font = UiFontStore.GetFont("Arial", 9.2f, FontStyle.Bold),
             Text = $"Bridge UI Local : {(bridgeUp ? "Actif" : "Inactif")}\n" +
                    $"Canal Named Pipe : \\\\.\\pipe\\{AgentBridgeService.Instance.ActivePipeName}"
         };
@@ -260,71 +258,43 @@ public sealed class HardwareAndMcpSettingsForm : Form
             }
         }, new JsonSerializerOptions { WriteIndented = true });
 
-        _txtMcpJson = new TextBox
-        {
-            Location = new Point(16, 70),
-            Size = new Size(636, 236),
-            Multiline = true,
-            ReadOnly = true,
-            ScrollBars = ScrollBars.Vertical,
-            Font = new Font("Consolas", 9.5f),
-            Text = mcpJson
-        };
+        var (mcpBorder, mcpBox) = GStockDialogTheme.CreateMultilineBox("txtMcpJson", 14, 92, 668, 232, readOnly: true, font: UiFontStore.GetFont("Consolas", 9.3f));
+        _txtMcpJson = mcpBox;
+        _txtMcpJson.Text = mcpJson;
 
-        var btnCopyMcp = new Button
-        {
-            Text = "Copier Configuration JSON MCP (agy / Claude / Cursor)",
-            Location = new Point(16, 318),
-            Size = new Size(390, 34),
-            BackColor = Color.FromArgb(30, 92, 148),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Font = UiFontStore.GetFont("Segoe UI", 9.5f, FontStyle.Bold)
-        };
-        btnCopyMcp.FlatAppearance.BorderSize = 0;
+        var btnCopyMcp = GStockDialogTheme.CreateButton("Copier Configuration JSON MCP (agy / Claude / Cursor)", 14, 336, 410, 40, GStockButtonTone.PrimaryBlue);
         btnCopyMcp.Click += (_, _) =>
         {
             Clipboard.SetText(_txtMcpJson.Text);
             SuccessMessageForm.ShowMessage("Configuration MCP copiée dans le presse-papiers.", this);
         };
 
-        tabMcp.Controls.AddRange([_lblBridgeStatus, _txtMcpJson, btnCopyMcp]);
-        tabs.TabPages.Add(tabMcp);
+        tabMcp.Controls.AddRange([_lblBridgeStatus, mcpBorder, btnCopyMcp]);
+        pager.AddPage(tabMcp);
+        pager.SelectedIndex = 0;
 
-        Controls.Add(tabs);
+        Controls.Add(pager);
 
-        var btnSave = new Button
-        {
-            Text = "Enregistrer",
-            Location = new Point(470, 476),
-            Size = new Size(115, 32),
-            BackColor = Color.FromArgb(22, 130, 76),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Font = UiFontStore.GetFont("Segoe UI", 9.5f, FontStyle.Bold)
-        };
-        btnSave.FlatAppearance.BorderSize = 0;
+        var btnSave = GStockDialogTheme.CreateButton("Enregistrer", 440, 478, 135, 48, GStockButtonTone.ConfirmGreen, null, "btnSaveHardware");
         btnSave.Click += (_, _) => SaveAndClose();
 
-        var btnClose = new Button
-        {
-            Text = "Fermer",
-            Location = new Point(594, 476),
-            Size = new Size(94, 32),
-            BackColor = Color.FromArgb(228, 234, 242),
-            FlatStyle = FlatStyle.Flat
-        };
-        btnClose.FlatAppearance.BorderSize = 0;
+        var btnClose = GStockDialogTheme.CreateButton("Fermer", 582, 478, 126, 48, GStockButtonTone.DangerRed, null, "btnCloseHardware");
         btnClose.Click += (_, _) => { DialogResult = DialogResult.Cancel; Close(); };
 
         Controls.AddRange([btnSave, btnClose]);
         TestScaleBarcode();
     }
 
-    private ComboBox AddPrinterRow(Control parent, string label, int y, string[] printers, string current)
+    private LookupComboBox AddPrinterRow(Control parent, string label, int y, string[] printers, string current)
     {
-        parent.Controls.Add(new Label { Text = label, Location = new Point(16, y + 3), Size = new Size(215, 22) });
-        var cmb = new ComboBox { Location = new Point(235, y), Size = new Size(415, 25), DropDownStyle = ComboBoxStyle.DropDownList };
+        parent.Controls.Add(GStockDialogTheme.CreateFieldLabel(label, 14, y, 210, 26));
+        var cmb = new LookupComboBox
+        {
+            Location = new Point(232, y),
+            Size = new Size(446, 26),
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            Font = UiFontStore.GetFont("Arial", 9.0f, FontStyle.Bold)
+        };
         cmb.Items.Add("(Imprimante par défaut Windows)");
         foreach (var p in printers) cmb.Items.Add(p);
         int idx = string.IsNullOrWhiteSpace(current) ? 0 : cmb.Items.IndexOf(current);

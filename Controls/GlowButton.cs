@@ -220,7 +220,7 @@ public class GlowButton : Control
                     : new Rectangle(4, 2, rect.Width - 8, Math.Max(14, imgY - 4));
 
                 TextRenderer.DrawText(e.Graphics, Text, Font, textRect, textColor,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
                 return;
             }
 
@@ -235,7 +235,7 @@ public class GlowButton : Control
                 e.Graphics.DrawImage(activeImg, new Rectangle(ix, ly, lrSize.Width, lrSize.Height));
                 var textRect = new Rectangle(6, 0, Math.Max(1, ix - 8), rect.Height);
                 TextRenderer.DrawText(e.Graphics, Text, Font, textRect, textColor,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
             }
             else
             {
@@ -243,7 +243,7 @@ public class GlowButton : Control
                 e.Graphics.DrawImage(activeImg, new Rectangle(ix, ly, lrSize.Width, lrSize.Height));
                 var textRect = new Rectangle(ix + lrSize.Width + 4, 0, Math.Max(1, rect.Width - (ix + lrSize.Width + 8)), rect.Height);
                 TextRenderer.DrawText(e.Graphics, Text, Font, textRect, textColor,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
             }
             return;
         }
@@ -251,7 +251,7 @@ public class GlowButton : Control
         if (!string.IsNullOrWhiteSpace(Text))
         {
             TextRenderer.DrawText(e.Graphics, Text, Font, rect, textColor,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
         }
     }
 

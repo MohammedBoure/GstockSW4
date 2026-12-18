@@ -55,19 +55,13 @@ public partial class PageAdministration : UserControl
         AdvGlowButton3.Click += async (_, _) => await UpdateUserAsync();
         AdvGlowButton12.Click += async (_, _) => await DeleteUserAsync();
 
-        var btnHwMcp = new Button
-        {
-            Text = "Matériel POS, Balance & MCP...",
-            Location = new Point(16, 8),
-            Size = new Size(245, 28),
-            BackColor = Color.FromArgb(30, 92, 148),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Font = UiFontStore.GetFont("Segoe UI", 8.5f, FontStyle.Bold),
-            UseMnemonic = false,
-            Cursor = Cursors.Hand
-        };
-        btnHwMcp.FlatAppearance.BorderSize = 0;
+        var btnHwMcp = GStockDialogTheme.CreateButton(
+            "Matériel POS, Balance & MCP...",
+            16, 8, 245, 28,
+            GStockButtonTone.Sky,
+            "img_1c8b53c1811c.png",
+            "btnHwMcp");
+        btnHwMcp.Font = UiFontStore.GetFont("Century Gothic", 8.5f, FontStyle.Bold);
         btnHwMcp.Click += (_, _) =>
         {
             using var dlg = new HardwareAndMcpSettingsForm();
@@ -76,34 +70,24 @@ public partial class PageAdministration : UserControl
         Controls.Add(btnHwMcp);
         btnHwMcp.BringToFront();
 
-        var btnLogs = new Button
-        {
-            Text = "Journal (Logs)",
-            Location = new Point(269, 8),
-            Size = new Size(125, 28),
-            BackColor = Color.FromArgb(52, 73, 94),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Font = UiFontStore.GetFont("Segoe UI", 8.5f, FontStyle.Bold),
-            Cursor = Cursors.Hand
-        };
-        btnLogs.FlatAppearance.BorderSize = 0;
+        var btnLogs = GStockDialogTheme.CreateButton(
+            "Journal (Logs)",
+            269, 8, 130, 28,
+            GStockButtonTone.Sky,
+            null,
+            "btnLogs");
+        btnLogs.Font = UiFontStore.GetFont("Century Gothic", 8.5f, FontStyle.Bold);
         btnLogs.Click += (_, _) => NavigationService.Instance.NavigateToPage("AdvOfficePage24");
         Controls.Add(btnLogs);
         btnLogs.BringToFront();
 
-        var btnPerms = new Button
-        {
-            Text = "Permissions Utilisateurs",
-            Location = new Point(402, 8),
-            Size = new Size(175, 28),
-            BackColor = Color.FromArgb(41, 128, 185),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Font = UiFontStore.GetFont("Segoe UI", 8.5f, FontStyle.Bold),
-            Cursor = Cursors.Hand
-        };
-        btnPerms.FlatAppearance.BorderSize = 0;
+        var btnPerms = GStockDialogTheme.CreateButton(
+            "Permissions Utilisateurs",
+            407, 8, 180, 28,
+            GStockButtonTone.PrimaryBlue,
+            null,
+            "btnPerms");
+        btnPerms.Font = UiFontStore.GetFont("Century Gothic", 8.5f, FontStyle.Bold);
         btnPerms.Click += (_, _) => NavigationService.Instance.ShowModalForm("UserPermissionsForm", FindForm(), true);
         Controls.Add(btnPerms);
         btnPerms.BringToFront();

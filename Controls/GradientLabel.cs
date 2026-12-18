@@ -143,7 +143,7 @@ public class GradientLabel : Control
             var trimmed = (Text ?? string.Empty).Trim();
             if (!string.IsNullOrEmpty(trimmed))
             {
-                var measured = TextRenderer.MeasureText(e.Graphics, trimmed, Font);
+                var measured = TextRenderer.MeasureText(e.Graphics, trimmed, Font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPrefix);
                 int pad = 8;
                 int boxW = Math.Min(rect.Width, measured.Width + pad * 2);
                 int boxX = _textAlign switch
@@ -160,7 +160,7 @@ public class GradientLabel : Control
                     e.Graphics.FillRectangle(bgBrush, boxX, 0, boxW, rect.Height);
                 }
                 TextRenderer.DrawText(e.Graphics, trimmed, Font, new Rectangle(boxX, 0, boxW, rect.Height), ForeColor,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
             }
             return;
         }
@@ -209,7 +209,7 @@ public class GradientLabel : Control
             return;
         }
 
-        var flags = TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis;
+        var flags = TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
         flags |= _textAlign switch
         {
             ContentAlignment.TopLeft => TextFormatFlags.Left | TextFormatFlags.Top,

@@ -108,48 +108,71 @@ public sealed class ScreenExplorerForm : Form
 
     public ScreenExplorerForm()
     {
-        Text = "Explorateur d'écrans GStockSW4 (F12)";
-        Size = new Size(860, 560);
-        StartPosition = FormStartPosition.CenterParent;
-        Font = UiFontStore.GetFont("Segoe UI", 9.5f);
+        GStockDialogTheme.ApplyDialogChrome(this, "Explorateur d'écrans GStockSW4 (F12)", 880, 580);
 
-        var split = new SplitContainer { Dock = DockStyle.Fill, SplitterDistance = 380 };
+        var secPages = GStockDialogTheme.CreateSectionHeader("Pages (27)", 16, 46, 405);
+        var secForms = GStockDialogTheme.CreateSectionHeader("Formulaires & Dialogues (61)", 435, 46, 429);
 
-        var lbPages = new ListBox { Dock = DockStyle.Fill };
+        var pagesBorder = new Panel
+        {
+            Location = new Point(16, 76),
+            Size = new Size(405, 434),
+            BackColor = Color.FromArgb(69, 170, 242),
+            Padding = new Padding(1)
+        };
+        var lbPages = new ListBox
+        {
+            Dock = DockStyle.Fill,
+            BorderStyle = BorderStyle.None,
+            BackColor = Color.White,
+            Font = UiFontStore.GetFont("Arial", 9.0f)
+        };
         foreach (var p in PagesList)
             lbPages.Items.Add($"[Page] {p.ClassName} ({p.Key}) - {p.Title}");
+        pagesBorder.Controls.Add(lbPages);
 
-        var btnGoPage = new Button { Text = "Afficher la Page dans MainForm", Dock = DockStyle.Bottom, Height = 36 };
-        btnGoPage.Click += (_, _) =>
+        var btnGoPage = GStockDialogTheme.CreateButton("Afficher la Page dans MainForm", 16, 518, 405, 46, GStockButtonTone.Sky, "img_1c8b53c1811c.png");
+        void OpenSelectedPage()
         {
             if (lbPages.SelectedIndex >= 0)
             {
                 NavigationService.Instance.NavigateToPage(PagesList[lbPages.SelectedIndex].Key);
                 Close();
             }
+        }
+        btnGoPage.Click += (_, _) => OpenSelectedPage();
+        lbPages.DoubleClick += (_, _) => OpenSelectedPage();
+
+        var formsBorder = new Panel
+        {
+            Location = new Point(435, 76),
+            Size = new Size(429, 434),
+            BackColor = Color.FromArgb(69, 170, 242),
+            Padding = new Padding(1)
         };
-        lbPages.DoubleClick += (_, _) => btnGoPage.PerformClick();
-
-        split.Panel1.Controls.Add(lbPages);
-        split.Panel1.Controls.Add(btnGoPage);
-
-        var lbForms = new ListBox { Dock = DockStyle.Fill };
+        var lbForms = new ListBox
+        {
+            Dock = DockStyle.Fill,
+            BorderStyle = BorderStyle.None,
+            BackColor = Color.White,
+            Font = UiFontStore.GetFont("Arial", 9.0f)
+        };
         foreach (var f in FormsList)
             lbForms.Items.Add($"[{f.Subfolder}] {f.ClassName} ({f.DelphiName}) - {f.Caption}");
+        formsBorder.Controls.Add(lbForms);
 
-        var btnOpenForm = new Button { Text = "Ouvrir le Formulaire", Dock = DockStyle.Bottom, Height = 36 };
+        var btnOpenForm = GStockDialogTheme.CreateButton("Ouvrir le Formulaire", 435, 518, 429, 46, GStockButtonTone.Sky, "img_70bf7b1d7224.png");
         btnOpenForm.Click += (_, _) =>
         {
             if (lbForms.SelectedIndex >= 0)
-            {
                 NavigationService.Instance.ShowModalForm(FormsList[lbForms.SelectedIndex].ClassName, this, false);
-            }
         };
-        lbForms.DoubleClick += (_, _) => btnOpenForm.PerformClick();
+        lbForms.DoubleClick += (_, _) =>
+        {
+            if (lbForms.SelectedIndex >= 0)
+                NavigationService.Instance.ShowModalForm(FormsList[lbForms.SelectedIndex].ClassName, this, false);
+        };
 
-        split.Panel2.Controls.Add(lbForms);
-        split.Panel2.Controls.Add(btnOpenForm);
-
-        Controls.Add(split);
+        Controls.AddRange([secPages, secForms, pagesBorder, btnGoPage, formsBorder, btnOpenForm]);
     }
 }

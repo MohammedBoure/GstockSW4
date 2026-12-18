@@ -65,7 +65,7 @@ public partial class UserPermissionsForm : Form
         };
         var lblProfit = new GradientLabel
         {
-            Text = "Voir Bénéfices && Coûts Achat :",
+            Text = "Voir Bénéfices & Coûts Achat :",
             Location = new Point(340, 272),
             Size = new Size(245, 24),
             Font = UiFontStore.GetFont("Arial", 9.5f, FontStyle.Bold),
@@ -78,23 +78,12 @@ public partial class UserPermissionsForm : Form
         };
         Controls.AddRange([lblDel, lblProfit]);
 
-        var btnSave = new GlowButton
-        {
-            Name = "btnSavePermissions",
-            Text = "Enregistrer",
-            Location = new Point(442, 520),
-            Size = new Size(290, 42),
-            BackColor = Color.FromArgb(30, 92, 148),
-            BackColorFrom = Color.FromArgb(45, 130, 195),
-            BackColorTo = Color.FromArgb(21, 98, 163),
-            HotColor = Color.FromArgb(69, 170, 242),
-            DownColor = Color.FromArgb(21, 98, 163),
-            BorderColor = Color.FromArgb(21, 98, 163),
-            ForeColor = Color.White,
-            HotForeColor = Color.White,
-            Font = UiFontStore.GetFont("Segoe UI", 10f, FontStyle.Bold),
-            Cursor = Cursors.Hand
-        };
+        var btnSave = GStockDialogTheme.CreateButton(
+            "Enregistrer",
+            442, 516, 290, 48,
+            GStockButtonTone.Sky,
+            null,
+            "btnSavePermissions");
         Controls.Add(btnSave);
 
         var toggleButtons = new[]

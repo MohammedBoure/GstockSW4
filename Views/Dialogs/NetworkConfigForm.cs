@@ -15,240 +15,122 @@ public sealed class NetworkConfigForm : Form
     private readonly RadioButton _rbServer;
     private readonly RadioButton _rbClient;
     private readonly ListView _lvServers;
-    private readonly Button _btnScan;
-    private readonly TextBox _txtServer;
+    private readonly GlowButton _btnScan;
+    private readonly LookupTextBox _txtServer;
     private readonly RadioButton _rbAuthWindows;
     private readonly RadioButton _rbAuthSql;
-    private readonly TextBox _txtSqlUser;
-    private readonly TextBox _txtSqlPassword;
+    private readonly LookupTextBox _txtSqlUser;
+    private readonly LookupTextBox _txtSqlPassword;
     private readonly Label _lblStatus;
-    private readonly Button _btnTest;
-    private readonly Button _btnSave;
-    private readonly Button _btnCancel;
+    private readonly GlowButton _btnTest;
+    private readonly GlowButton _btnSave;
+    private readonly GlowButton _btnCancel;
 
     private List<DiscoveredServerInfo> _discovered = [];
 
     public NetworkConfigForm()
     {
-        Text = "Configuration Réseau LAN — GStockSW4";
-        ClientSize = new Size(640, 520);
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = false;
-        MinimizeBox = false;
-        StartPosition = FormStartPosition.CenterParent;
-        BackColor = Color.FromArgb(245, 248, 252);
-        Font = UiFontStore.GetFont("Segoe UI", 9.5f);
+        GStockDialogTheme.ApplyDialogChrome(this, "Configuration Réseau & Serveur SQL", 660, 526);
 
-        var appIcon = UiImageStore.GetAppIcon();
-        if (appIcon != null)
-            Icon = appIcon;
-
-        var header = new Panel
-        {
-            Dock = DockStyle.Top,
-            Height = 56,
-            BackColor = Color.FromArgb(30, 92, 148)
-        };
-        var lblHeader = new Label
-        {
-            Dock = DockStyle.Fill,
-            ForeColor = Color.White,
-            Font = UiFontStore.GetFont("Segoe UI", 12f, FontStyle.Bold),
-            Text = "   Configuration Réseau & Serveur SQL",
-            TextAlign = ContentAlignment.MiddleLeft
-        };
-        header.Controls.Add(lblHeader);
-        Controls.Add(header);
-
-        var grpRole = new GroupBox
-        {
-            Text = "Mode de fonctionnement de ce poste",
-            Location = new Point(16, 68),
-            Size = new Size(608, 60),
-            ForeColor = Color.FromArgb(30, 92, 148),
-            Font = UiFontStore.GetFont("Segoe UI", 9.5f, FontStyle.Bold)
-        };
+        var secRole = GStockDialogTheme.CreateSectionHeader("Mode de fonctionnement de ce poste", 16, 46, 628);
         _rbServer = new RadioButton
         {
+            Name = "rbServer",
             Text = "Poste Serveur (Principal + Diffuseur réseau)",
-            Location = new Point(16, 25),
-            Size = new Size(285, 24),
-            ForeColor = Color.FromArgb(32, 42, 56),
-            Font = UiFontStore.GetFont("Segoe UI", 9.5f)
+            Location = new Point(22, 76),
+            Size = new Size(305, 24),
+            ForeColor = SystemColors.WindowText,
+            Font = UiFontStore.GetFont("Arial", 9.0f, FontStyle.Bold)
         };
         _rbClient = new RadioButton
         {
+            Name = "rbClient",
             Text = "Poste Client (Connecté au Serveur LAN)",
-            Location = new Point(315, 25),
-            Size = new Size(280, 24),
-            ForeColor = Color.FromArgb(32, 42, 56),
-            Font = UiFontStore.GetFont("Segoe UI", 9.5f)
+            Location = new Point(340, 76),
+            Size = new Size(300, 24),
+            ForeColor = SystemColors.WindowText,
+            Font = UiFontStore.GetFont("Arial", 9.0f, FontStyle.Bold)
         };
-        grpRole.Controls.AddRange([_rbServer, _rbClient]);
-        Controls.Add(grpRole);
+        Controls.AddRange([secRole, _rbServer, _rbClient]);
 
-        var grpDiscovery = new GroupBox
+        var secDiscovery = GStockDialogTheme.CreateSectionHeader("Serveurs GStock / SQL détectés sur le réseau local (LAN)", 16, 110, 628);
+
+        var lvBorder = new Panel
         {
-            Text = "Serveurs GStock / SQL détectés sur le réseau local (LAN)",
-            Location = new Point(16, 136),
-            Size = new Size(608, 138),
-            ForeColor = Color.FromArgb(30, 92, 148),
-            Font = UiFontStore.GetFont("Segoe UI", 9.5f, FontStyle.Bold)
+            Location = new Point(16, 140),
+            Size = new Size(494, 112),
+            BackColor = Color.FromArgb(69, 170, 242),
+            Padding = new Padding(1)
         };
         _lvServers = new ListView
         {
-            Location = new Point(12, 24),
-            Size = new Size(462, 100),
+            Name = "lvServers",
+            Dock = DockStyle.Fill,
+            BorderStyle = BorderStyle.None,
             View = View.Details,
             FullRowSelect = true,
             GridLines = true,
             MultiSelect = false,
-            Font = UiFontStore.GetFont("Segoe UI", 9f)
+            BackColor = Color.White,
+            Font = UiFontStore.GetFont("Arial", 9.0f)
         };
         _lvServers.Columns.Add("Machine", 130);
-        _lvServers.Columns.Add("Adresse IP", 110);
-        _lvServers.Columns.Add("Instance / Port", 120);
-        _lvServers.Columns.Add("Source", 94);
+        _lvServers.Columns.Add("Adresse IP", 115);
+        _lvServers.Columns.Add("Instance / Port", 135);
+        _lvServers.Columns.Add("Source", 104);
+        lvBorder.Controls.Add(_lvServers);
 
-        _btnScan = new Button
-        {
-            Text = "Rechercher\nServeurs LAN",
-            Location = new Point(484, 24),
-            Size = new Size(112, 50),
-            BackColor = Color.FromArgb(30, 92, 148),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Font = UiFontStore.GetFont("Segoe UI", 9f, FontStyle.Bold),
-            Cursor = Cursors.Hand
-        };
-        _btnScan.FlatAppearance.BorderSize = 0;
+        _btnScan = GStockDialogTheme.CreateButton("Rechercher\nServeurs LAN", 518, 140, 126, 56, GStockButtonTone.Sky, null, "btnScan");
+        Controls.AddRange([secDiscovery, lvBorder, _btnScan]);
 
-        grpDiscovery.Controls.AddRange([_lvServers, _btnScan]);
-        Controls.Add(grpDiscovery);
+        var secConn = GStockDialogTheme.CreateSectionHeader("Paramètres de connexion SQL Server", 16, 266, 628);
 
-        var grpConn = new GroupBox
-        {
-            Text = "Paramètres de connexion SQL Server",
-            Location = new Point(16, 282),
-            Size = new Size(608, 146),
-            ForeColor = Color.FromArgb(30, 92, 148),
-            Font = UiFontStore.GetFont("Segoe UI", 9.5f, FontStyle.Bold)
-        };
-
-        var lblSrv = new Label
-        {
-            Text = "Adresse Serveur SQL :",
-            Location = new Point(14, 28),
-            Size = new Size(145, 22),
-            ForeColor = Color.FromArgb(40, 50, 65),
-            Font = UiFontStore.GetFont("Segoe UI", 9.5f)
-        };
-        _txtServer = new TextBox
-        {
-            Location = new Point(165, 25),
-            Size = new Size(425, 24),
-            Font = UiFontStore.GetFont("Segoe UI", 9.5f)
-        };
+        var lblSrv = GStockDialogTheme.CreateFieldLabel("Adresse SQL", 16, 300, 130, 26);
+        _txtServer = GStockDialogTheme.CreateTextBox("txtServer", 154, 300, 490, 26);
 
         _rbAuthWindows = new RadioButton
         {
+            Name = "rbAuthWindows",
             Text = "Authentification Windows (Poste local)",
-            Location = new Point(16, 62),
-            Size = new Size(275, 22),
-            ForeColor = Color.FromArgb(40, 50, 65),
-            Font = UiFontStore.GetFont("Segoe UI", 9.5f)
+            Location = new Point(22, 336),
+            Size = new Size(285, 24),
+            ForeColor = SystemColors.WindowText,
+            Font = UiFontStore.GetFont("Arial", 9.0f, FontStyle.Bold)
         };
         _rbAuthSql = new RadioButton
         {
+            Name = "rbAuthSql",
             Text = "Authentification SQL (Mode Réseau LAN)",
-            Location = new Point(305, 62),
-            Size = new Size(285, 22),
-            ForeColor = Color.FromArgb(40, 50, 65),
-            Font = UiFontStore.GetFont("Segoe UI", 9.5f)
+            Location = new Point(332, 336),
+            Size = new Size(300, 24),
+            ForeColor = SystemColors.WindowText,
+            Font = UiFontStore.GetFont("Arial", 9.0f, FontStyle.Bold)
         };
 
-        var lblUsr = new Label
-        {
-            Text = "Utilisateur SQL :",
-            Location = new Point(14, 98),
-            Size = new Size(110, 22),
-            ForeColor = Color.FromArgb(40, 50, 65),
-            Font = UiFontStore.GetFont("Segoe UI", 9.5f)
-        };
-        _txtSqlUser = new TextBox
-        {
-            Location = new Point(128, 95),
-            Size = new Size(165, 24),
-            Font = UiFontStore.GetFont("Segoe UI", 9.5f)
-        };
+        var lblUsr = GStockDialogTheme.CreateFieldLabel("Utilisateur SQL", 16, 370, 130, 26);
+        _txtSqlUser = GStockDialogTheme.CreateTextBox("txtSqlUser", 154, 370, 180, 26);
 
-        var lblPwd = new Label
-        {
-            Text = "Mot de passe :",
-            Location = new Point(308, 98),
-            Size = new Size(98, 22),
-            ForeColor = Color.FromArgb(40, 50, 65),
-            Font = UiFontStore.GetFont("Segoe UI", 9.5f)
-        };
-        _txtSqlPassword = new TextBox
-        {
-            Location = new Point(410, 95),
-            Size = new Size(180, 24),
-            UseSystemPasswordChar = true,
-            Font = UiFontStore.GetFont("Segoe UI", 9.5f)
-        };
+        var lblPwd = GStockDialogTheme.CreateFieldLabel("Mot de passe", 346, 370, 120, 26);
+        _txtSqlPassword = GStockDialogTheme.CreateTextBox("txtSqlPassword", 474, 370, 170, 26, password: true);
 
-        grpConn.Controls.AddRange([lblSrv, _txtServer, _rbAuthWindows, _rbAuthSql, lblUsr, _txtSqlUser, lblPwd, _txtSqlPassword]);
-        Controls.Add(grpConn);
+        Controls.AddRange([secConn, lblSrv, _txtServer, _rbAuthWindows, _rbAuthSql, lblUsr, _txtSqlUser, lblPwd, _txtSqlPassword]);
 
         _lblStatus = new Label
         {
-            Location = new Point(16, 438),
-            Size = new Size(608, 26),
-            ForeColor = Color.FromArgb(60, 80, 100),
-            Font = UiFontStore.GetFont("Segoe UI", 9f),
+            Name = "lblStatus",
+            Location = new Point(16, 412),
+            Size = new Size(628, 30),
+            BackColor = SystemColors.Control,
+            ForeColor = Color.FromArgb(21, 98, 163),
+            Font = UiFontStore.GetFont("Arial", 9.2f, FontStyle.Bold),
+            TextAlign = ContentAlignment.MiddleLeft,
             Text = "Prêt."
         };
         Controls.Add(_lblStatus);
 
-        _btnTest = new Button
-        {
-            Text = "Tester la connexion",
-            Location = new Point(16, 472),
-            Size = new Size(165, 34),
-            BackColor = Color.White,
-            ForeColor = Color.FromArgb(30, 92, 148),
-            FlatStyle = FlatStyle.Flat,
-            Font = UiFontStore.GetFont("Segoe UI", 9.5f, FontStyle.Bold),
-            Cursor = Cursors.Hand
-        };
-        _btnTest.FlatAppearance.BorderColor = Color.FromArgb(30, 92, 148);
-
-        _btnSave = new Button
-        {
-            Text = "Enregistrer & Connecter",
-            Location = new Point(352, 472),
-            Size = new Size(170, 34),
-            BackColor = Color.FromArgb(22, 130, 76),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Font = UiFontStore.GetFont("Segoe UI", 9.5f, FontStyle.Bold),
-            Cursor = Cursors.Hand
-        };
-        _btnSave.FlatAppearance.BorderSize = 0;
-
-        _btnCancel = new Button
-        {
-            Text = "Fermer",
-            Location = new Point(530, 472),
-            Size = new Size(94, 34),
-            BackColor = Color.FromArgb(228, 234, 242),
-            ForeColor = Color.FromArgb(40, 50, 65),
-            FlatStyle = FlatStyle.Flat,
-            Font = UiFontStore.GetFont("Segoe UI", 9.5f),
-            Cursor = Cursors.Hand
-        };
-        _btnCancel.FlatAppearance.BorderSize = 0;
+        _btnTest = GStockDialogTheme.CreateButton("Tester connexion", 16, 456, 175, 48, GStockButtonTone.Sky, null, "btnTest");
+        _btnSave = GStockDialogTheme.CreateButton("Enregistrer & Connecter", 328, 456, 198, 48, GStockButtonTone.ConfirmGreen, null, "btnSave");
+        _btnCancel = GStockDialogTheme.CreateButton("Fermer", 534, 456, 110, 48, GStockButtonTone.DangerRed, null, "btnCancel");
 
         Controls.AddRange([_btnTest, _btnSave, _btnCancel]);
 
@@ -334,7 +216,7 @@ public sealed class NetworkConfigForm : Form
     private async Task ScanLanAsync()
     {
         _btnScan.Enabled = false;
-        _lblStatus.ForeColor = Color.FromArgb(30, 92, 148);
+        _lblStatus.ForeColor = Color.FromArgb(21, 98, 163);
         _lblStatus.Text = "Recherche des serveurs GStock / SQL sur le réseau LAN...";
 
         try
@@ -369,7 +251,7 @@ public sealed class NetworkConfigForm : Form
     private async Task TestCurrentAsync()
     {
         _btnTest.Enabled = false;
-        _lblStatus.ForeColor = Color.FromArgb(30, 92, 148);
+        _lblStatus.ForeColor = Color.FromArgb(21, 98, 163);
         _lblStatus.Text = "Test de connexion SQL en cours...";
 
         var cfg = BuildConfigFromInputs();
@@ -383,7 +265,7 @@ public sealed class NetworkConfigForm : Form
     private async Task SaveAndConnectAsync()
     {
         _btnSave.Enabled = false;
-        _lblStatus.ForeColor = Color.FromArgb(30, 92, 148);
+        _lblStatus.ForeColor = Color.FromArgb(21, 98, 163);
         _lblStatus.Text = "Connexion et enregistrement de la configuration réseau...";
 
         var cfg = BuildConfigFromInputs();

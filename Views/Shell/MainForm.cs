@@ -106,17 +106,8 @@ public partial class MainForm : Form
             AdvOfficePager2.SelectPage("Accueil");
         };
 
-        var btnExplorer = new Button
-        {
-            Text = "Écrans (F12)",
-            Font = UiFontStore.GetFont("Segoe UI", 7.5f, FontStyle.Bold),
-            Size = new Size(74, 20),
-            Location = new Point(244, 3),
-            FlatStyle = FlatStyle.Flat,
-            BackColor = Color.FromArgb(230, 238, 248),
-            Cursor = Cursors.Hand
-        };
-        btnExplorer.FlatAppearance.BorderColor = Color.FromArgb(170, 195, 225);
+        var btnExplorer = GStockDialogTheme.CreateButton("Écrans (F12)", 244, 3, 74, 20, GStockButtonTone.Sky, null, "btnExplorer");
+        btnExplorer.Font = UiFontStore.GetFont("Century Gothic", 7.4f, FontStyle.Bold);
         btnExplorer.Click += (_, _) => OpenScreenExplorer();
         Panel6.Controls.Add(btnExplorer);
         btnExplorer.BringToFront();

@@ -264,9 +264,9 @@ public class OfficePager : Control
                 Color tc = !isEnabled
                     ? Color.FromArgb(145, 185, 215)
                     : (isSel ? TabSelectedTextColor : (isHot ? TabHoverTextColor : TabTextColor));
-                var title = string.IsNullOrWhiteSpace(_pages[i].PageTitle) ? _pages[i].Name : _pages[i].PageTitle;
+                var title = (string.IsNullOrWhiteSpace(_pages[i].PageTitle) ? _pages[i].Name : _pages[i].PageTitle).Replace("&&", "&");
                 TextRenderer.DrawText(e.Graphics, title, TabFont, tr, tc,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
             }
         }
 
