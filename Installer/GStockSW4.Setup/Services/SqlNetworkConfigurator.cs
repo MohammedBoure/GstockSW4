@@ -161,6 +161,80 @@ public static class SqlNetworkConfigurator
         return new LanSqlConfigureResult(true, false, "Partage réseau LAN SQL Server activé.");
     }
 
+    public static List<string> DetectInstancesWithGstockDatabase(IEnumerable<Models.LocalSqlInstanceInfo> instances)
+    {
+        var found = new List<string>();
+        foreach (var inst in instances)
+        {
+            if (!inst.IsRunning) continue;
+            try
+            {
+                var connStr = new SqlConnectionStringBuilder
+                {
+                    DataSource = inst.ConnectionTarget,
+                    InitialCatalog = "master",
+                    IntegratedSecurity = true,
+                    TrustServerCertificate = true,
+                    Encrypt = SqlConnectionEncryptOption.Optional,
+                    ConnectTimeout = 2
+                }.ConnectionString;
+
+                using var conn = new SqlConnection(connStr);
+                conn.Open();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "SELECT CASE WHEN DB_ID(N'gstock') IS NULL THEN 0 ELSE 1 END;";
+                if (Convert.ToInt32(cmd.ExecuteScalar()) == 1)
+                    found.Add(inst.ConnectionTarget);
+            }
+            catch { }
+        }
+        return found;
+    }
+
+    public static async Task<(bool Dropped, string Message)> DropDatabaseIfExistsAsync(
+        string serverAddress,
+        string databaseName = "gstock",
+        CancellationToken ct = default)
+    {
+        try
+        {
+            var masterConnStr = new SqlConnectionStringBuilder
+            {
+                DataSource = string.IsNullOrWhiteSpace(serverAddress) ? @".\SQLEXPRESS" : serverAddress.Trim(),
+                InitialCatalog = "master",
+                IntegratedSecurity = true,
+                TrustServerCertificate = true,
+                Encrypt = SqlConnectionEncryptOption.Optional,
+                ConnectTimeout = 8
+            }.ConnectionString;
+
+            await using var conn = new SqlConnection(masterConnStr);
+            await conn.OpenAsync(ct);
+
+            var dbEscaped = databaseName.Replace("]", "]]");
+            var dbLit = databaseName.Replace("'", "''");
+            await using var checkCmd = conn.CreateCommand();
+            checkCmd.CommandText = $"SELECT CASE WHEN DB_ID(N'{dbLit}') IS NULL THEN 0 ELSE 1 END;";
+            bool exists = Convert.ToInt32(await checkCmd.ExecuteScalarAsync(ct)) == 1;
+            if (!exists)
+                return (false, $"Base [{databaseName}] introuvable sur {serverAddress}.");
+
+            await using var dropCmd = conn.CreateCommand();
+            dropCmd.CommandTimeout = 30;
+            dropCmd.CommandText = $@"
+ALTER DATABASE [{dbEscaped}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+DROP DATABASE [{dbEscaped}];
+IF SUSER_ID(N'gstock_lan') IS NOT NULL DROP LOGIN [gstock_lan];";
+            await dropCmd.ExecuteNonQueryAsync(ct);
+
+            return (true, $"Base de données [{databaseName}] supprimée de {serverAddress}.");
+        }
+        catch (Exception ex)
+        {
+            return (false, $"Impossible de supprimer [{databaseName}] : {ex.Message}");
+        }
+    }
+
     private static async Task EnsureNetworkSqlLoginAsync(
         string serverAddress,
         string sqlUser,

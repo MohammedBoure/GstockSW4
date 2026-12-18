@@ -37,6 +37,7 @@ public sealed class SetupWizardForm : Form
 
     private readonly ExistingInstallationInfo _existing;
     private readonly List<LocalSqlInstanceInfo> _localSql;
+    private readonly List<string> _sqlWithDb;
     private List<DiscoveredLanServer> _lanServers = [];
 
     private readonly SetupSidebarPanel _sidebar;
@@ -82,6 +83,10 @@ public sealed class SetupWizardForm : Form
     private Label _lblTestResult = null!;
 
     private Panel _pnlUninstallNotice = null!;
+    private CheckBox _chkPurgeAppData = null!;
+    private CheckBox _chkDeleteDatabase = null!;
+    private ComboBox _cmbUninstallSql = null!;
+    private Label _lblUninstallDbInfo = null!;
 
     // Step 3 (Shortcuts & Summary)
     private CheckBox _chkDesktopShortcut = null!;
@@ -109,6 +114,7 @@ public sealed class SetupWizardForm : Form
     {
         _existing = EnvironmentDetector.DetectExistingInstall();
         _localSql = EnvironmentDetector.DetectLocalSqlInstances();
+        _sqlWithDb = SqlNetworkConfigurator.DetectInstancesWithGstockDatabase(_localSql);
 
         AutoScaleMode = AutoScaleMode.None;
         FormBorderStyle = FormBorderStyle.None;
@@ -381,12 +387,12 @@ public sealed class SetupWizardForm : Form
         };
         _rbUninstall = new RadioButton
         {
-            Text = "Désinstaller GStockSW4 (conserve la base SQL [gstock])",
+            Text = "Désinstaller / Supprimer complètement GStockSW4 du système",
             Location = new Point(16, 132),
             Size = new Size(518, 24),
             Font = new Font("Arial", 9.2f, FontStyle.Bold),
             ForeColor = Color.FromArgb(180, 48, 48),
-            Enabled = _existing.IsInstalled
+            Enabled = _existing.IsInstalled || _sqlWithDb.Count > 0 || _localSql.Count > 0
         };
         modeCard.Controls.AddRange([_rbServer, _rbClient, _rbUpdate, _rbReconfig, _rbUninstall]);
 
@@ -527,21 +533,94 @@ public sealed class SetupWizardForm : Form
             lblCliUsr, _txtClientUser, lblCliPwd, _txtClientPass, _lblTestResult
         ]);
 
-        // 2C: Uninstall confirmation panel
+        // 2C: Full System Uninstall Options panel
         _pnlUninstallNotice = new Panel { Location = new Point(0, 0), Size = new Size(586, 404), BackColor = SystemColors.Control, Visible = false };
-        var unCard = CreateBorderedCard(18, 36, 550, 160);
-        unCard.Controls.Add(new Label
+
+        var secUninst = CreateSection("Options de suppression du système", 18, 12, 550);
+        var unCard = CreateBorderedCard(18, 44, 550, 290);
+
+        var lblUnIntro = new Label
         {
-            Location = new Point(18, 20),
-            Size = new Size(514, 120),
+            Location = new Point(16, 14),
+            Size = new Size(518, 44),
             BackColor = Color.White,
-            ForeColor = Color.FromArgb(165, 42, 42),
-            Font = new Font("Arial", 10.0f, FontStyle.Bold),
-            Text = "Désinstallation propre de GStockSW4\n\n" +
-                   "• Les fichiers du programme et les raccourcis seront supprimés.\n" +
-                   "• Votre base de données SQL Server [gstock] et vos sauvegardes seront conservées intactes."
-        });
-        _pnlUninstallNotice.Controls.Add(unCard);
+            ForeColor = Color.FromArgb(40, 52, 68),
+            Font = new Font("Arial", 9.4f, FontStyle.Bold),
+            UseMnemonic = false,
+            Text = "Sélectionnez les éléments à supprimer du poste lors de la désinstallation :"
+        };
+
+        var lblFilesNote = new Label
+        {
+            Location = new Point(18, 60),
+            Size = new Size(516, 22),
+            BackColor = Color.White,
+            ForeColor = Color.FromArgb(21, 98, 163),
+            Font = new Font("Arial", 9.0f, FontStyle.Bold),
+            Text = "✓ Fichiers du programme, raccourcis Bureau/Démarrer et clés Registre Windows"
+        };
+
+        _chkPurgeAppData = new CheckBox
+        {
+            Location = new Point(18, 92),
+            Size = new Size(516, 38),
+            BackColor = Color.White,
+            Font = new Font("Arial", 9.2f, FontStyle.Bold),
+            Checked = true,
+            Text = "Supprimer toutes les données locales (AppData & ProgramData : réglages, permissions, licences, sauvegardes, pare-feu)"
+        };
+
+        var secDbDrop = CreateSection("Base de données SQL Server [gstock] (Poste Serveur)", 16, 142, 518);
+
+        bool hasSqlDb = _sqlWithDb.Count > 0;
+        bool hasAnySql = _localSql.Count > 0;
+        _lblUninstallDbInfo = new Label
+        {
+            Location = new Point(18, 174),
+            Size = new Size(516, 24),
+            BackColor = Color.White,
+            ForeColor = hasSqlDb ? Color.FromArgb(180, 48, 48) : Color.FromArgb(85, 98, 112),
+            Font = new Font("Arial", 9.0f, FontStyle.Bold),
+            UseMnemonic = false,
+            Text = hasSqlDb
+                ? $"Base [gstock] détectée sur ce poste : {string.Join(", ", _sqlWithDb)}"
+                : (hasAnySql ? "Aucune base [gstock] trouvée sur l'instance locale." : "Aucun serveur SQL local détecté (Poste Client uniquement).")
+        };
+
+        _chkDeleteDatabase = new CheckBox
+        {
+            Location = new Point(18, 206),
+            Size = new Size(516, 28),
+            BackColor = Color.White,
+            ForeColor = Color.FromArgb(180, 48, 48),
+            Font = new Font("Arial", 9.2f, FontStyle.Bold),
+            Enabled = hasSqlDb || hasAnySql,
+            Checked = false,
+            Text = "Supprimer définitivement la base SQL [gstock] (IRRÉVERSIBLE)"
+        };
+
+        var lblUnSql = CreateFieldLabel("Instance SQL", 18, 244, 130, 26);
+        _cmbUninstallSql = new ComboBox
+        {
+            Location = new Point(156, 244),
+            Size = new Size(376, 26),
+            DropDownStyle = ComboBoxStyle.DropDown,
+            FlatStyle = FlatStyle.Flat,
+            Font = new Font("Arial", 9.2f, FontStyle.Bold),
+            Enabled = false
+        };
+        foreach (var s in (_sqlWithDb.Count > 0 ? _sqlWithDb : _localSql.Select(x => x.ConnectionTarget)))
+            _cmbUninstallSql.Items.Add(s);
+        if (_cmbUninstallSql.Items.Count > 0) _cmbUninstallSql.SelectedIndex = 0;
+        else _cmbUninstallSql.Text = _existing.CurrentServer;
+
+        _chkDeleteDatabase.CheckedChanged += (_, _) => _cmbUninstallSql.Enabled = _chkDeleteDatabase.Checked;
+
+        unCard.Controls.AddRange([
+            lblUnIntro, lblFilesNote, _chkPurgeAppData, secDbDrop,
+            _lblUninstallDbInfo, _chkDeleteDatabase, lblUnSql, _cmbUninstallSql
+        ]);
+        _pnlUninstallNotice.Controls.AddRange([secUninst, unCard]);
 
         p.Controls.AddRange([_pnlServerOptions, _pnlClientOptions, _pnlUninstallNotice]);
     }
@@ -779,7 +858,7 @@ public sealed class SetupWizardForm : Form
 
     private void SelectSmartDefaultMode(bool uninstallRequested)
     {
-        if (uninstallRequested && _existing.IsInstalled)
+        if (uninstallRequested && _rbUninstall.Enabled)
             _rbUninstall.Checked = true;
         else if (_existing.IsInstalled)
             _rbUpdate.Checked = true;
@@ -815,7 +894,7 @@ public sealed class SetupWizardForm : Form
                     ? "Met à jour les fichiers exécutables tout en conservant intactes votre base SQL et vos licences."
                     : _rbReconfig.Checked
                         ? "Met à jour uniquement l'adresse réseau / SQL sans réinstaller les fichiers."
-                        : "Supprime les fichiers de GStockSW4 et les raccourcis (la base SQL reste préservée).";
+                        : "Supprime GStockSW4 du système, avec option d'effacer données locales et base SQL [gstock].";
 
         UpdateServerAuthInputs();
         UpdateClientAuthInputs();
@@ -839,6 +918,17 @@ public sealed class SetupWizardForm : Form
     private void RefreshSummaryCard()
     {
         var o = CollectOptions();
+        if (o.Mode == SetupInstallMode.Uninstall)
+        {
+            _lblSummaryContent.Text =
+                $"• Opération          :  Désinstallation complète de GStockSW4\n\n" +
+                $"• Dossier supprimé   :  {(string.IsNullOrWhiteSpace(o.InstallDir) ? "(Aucun)" : o.InstallDir)}\n\n" +
+                $"• Données locales    :  {(o.PurgeAllAppDataAndConfig ? "SUPPRIMÉES (AppData, ProgramData, Registre, Pare-feu)" : "Conservées")}\n\n" +
+                $"• Base SQL [gstock]  :  {(o.DeleteDatabaseOnUninstall ? $"SUPPRESSION DÉFINITIVE sur {o.ServerAddress}" : "Conservée intacte")}\n\n" +
+                $"• Raccourcis         :  Supprimés du Bureau et du Menu Démarrer";
+            return;
+        }
+
         var modeStr = o.Mode switch
         {
             SetupInstallMode.Server => "Poste Serveur (Principal + Base SQL)",
@@ -951,6 +1041,7 @@ public sealed class SetupWizardForm : Form
                    _rbClient.Checked ? SetupInstallMode.Client :
                    SetupInstallMode.Server;
 
+        bool isUninstall = mode == SetupInstallMode.Uninstall;
         bool useClientFields = mode == SetupInstallMode.Client ||
             (mode == SetupInstallMode.ReconfigureNetwork && _pnlClientOptions.Visible);
 
@@ -958,9 +1049,11 @@ public sealed class SetupWizardForm : Form
         {
             Mode = mode,
             InstallDir = _txtInstallDir.Text.Trim(),
-            ServerAddress = useClientFields
-                ? _txtClientServer.Text.Trim()
-                : (string.IsNullOrWhiteSpace(_cmbLocalSql.Text) ? @".\SQLEXPRESS" : _cmbLocalSql.Text.Trim()),
+            ServerAddress = isUninstall
+                ? (string.IsNullOrWhiteSpace(_cmbUninstallSql.Text) ? @".\SQLEXPRESS" : _cmbUninstallSql.Text.Trim())
+                : useClientFields
+                    ? _txtClientServer.Text.Trim()
+                    : (string.IsNullOrWhiteSpace(_cmbLocalSql.Text) ? @".\SQLEXPRESS" : _cmbLocalSql.Text.Trim()),
             DatabaseName = "gstock",
             UseSqlAuth = useClientFields ? _rbClientAuthSql.Checked : _chkEnableLanShare.Checked,
             SqlUser = useClientFields ? _txtClientUser.Text.Trim() : _txtServerSqlUser.Text.Trim(),
@@ -968,21 +1061,30 @@ public sealed class SetupWizardForm : Form
             InitializeDatabaseIfMissing = _chkInitDb.Checked,
             ConfigureLanFirewallAndSql = _chkEnableLanShare.Checked,
             CreateDesktopShortcut = _chkDesktopShortcut.Checked,
-            CreateStartMenuShortcut = _chkStartMenuShortcut.Checked
+            CreateStartMenuShortcut = _chkStartMenuShortcut.Checked,
+            PurgeAllAppDataAndConfig = _chkPurgeAppData.Checked,
+            DeleteDatabaseOnUninstall = isUninstall && _chkDeleteDatabase.Checked
         };
     }
 
     private async Task RunInstallationAsync()
     {
         var opts = CollectOptions();
-        if (opts.Mode == SetupInstallMode.Uninstall && MessageBox.Show(
-                this,
-                "Voulez-vous vraiment désinstaller GStockSW4 ?\n(La base de données SQL Server [gstock] sera conservée.)",
-                "Confirmation",
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Question) != DialogResult.Yes)
+        if (opts.Mode == SetupInstallMode.Uninstall)
         {
-            return;
+            var confirmMsg = opts.DeleteDatabaseOnUninstall
+                ? $"ATTENTION : Vous allez supprimer définitivement GStockSW4 ET la base de données SQL [{opts.DatabaseName}] sur '{opts.ServerAddress}'.\nToutes les factures, produits, clients et stocks seront perdus !\n\nConfirmer la suppression totale ?"
+                : "Voulez-vous vraiment désinstaller GStockSW4 du système ?\n(La base de données SQL Server [gstock] sera conservée.)";
+
+            if (MessageBox.Show(
+                    this,
+                    confirmMsg,
+                    "Confirmation de suppression",
+                    MessageBoxButtons.YesNo,
+                    opts.DeleteDatabaseOnUninstall ? MessageBoxIcon.Warning : MessageBoxIcon.Question) != DialogResult.Yes)
+            {
+                return;
+            }
         }
 
         if (opts.Mode == SetupInstallMode.Server && opts.ConfigureLanFirewallAndSql && !EnvironmentDetector.IsRunningAsAdministrator())
@@ -1112,6 +1214,16 @@ public sealed class SetupWizardForm : Form
             using var bmp = new Bitmap(Width, Height);
             DrawToBitmap(bmp, new Rectangle(0, 0, Width, Height));
             bmp.Save(Path.Combine(outDir, $"wizard_step_{s}.png"), ImageFormat.Png);
+        }
+
+        _rbUninstall.Checked = true;
+        ShowStep(2);
+        Refresh();
+        Application.DoEvents();
+        using (var unBmp = new Bitmap(Width, Height))
+        {
+            DrawToBitmap(unBmp, new Rectangle(0, 0, Width, Height));
+            unBmp.Save(Path.Combine(outDir, "wizard_uninstall_step2.png"), ImageFormat.Png);
         }
         Close();
     }

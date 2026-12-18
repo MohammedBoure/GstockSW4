@@ -55,7 +55,7 @@ public static class InstallerEngine
         CancellationToken ct = default)
     {
         if (options.Mode == SetupInstallMode.Uninstall)
-            return await ExecuteUninstallAsync(options.InstallDir, progress, ct);
+            return await ExecuteUninstallAsync(options, progress, ct);
 
         progress.Report((5, "Préparation de l'installation..."));
         await StopRunningGStockProcessesAsync(ct);
@@ -212,51 +212,118 @@ public static class InstallerEngine
 
     private static async Task StopRunningGStockProcessesAsync(CancellationToken ct)
     {
-        try
+        foreach (var procName in new[] { "GStockSW4", "GStockSW4.McpServer" })
         {
-            foreach (var proc in Process.GetProcessesByName("GStockSW4"))
+            try
             {
-                try
+                foreach (var proc in Process.GetProcessesByName(procName))
                 {
-                    proc.CloseMainWindow();
-                    await Task.Delay(300, ct);
-                    if (!proc.HasExited)
-                        proc.Kill(entireProcessTree: true);
+                    try
+                    {
+                        proc.CloseMainWindow();
+                        await Task.Delay(250, ct);
+                        if (!proc.HasExited)
+                            proc.Kill(entireProcessTree: true);
+                    }
+                    catch { }
+                    finally { proc.Dispose(); }
                 }
-                catch { }
-                finally { proc.Dispose(); }
             }
+            catch { }
         }
-        catch { }
     }
 
     private static async Task<InstallExecutionResult> ExecuteUninstallAsync(
-        string installDir,
+        InstallOptions options,
         IProgress<(int pct, string msg)> progress,
         CancellationToken ct)
     {
-        progress.Report((15, "Arrêt de GStockSW4 si en cours d'exécution..."));
+        var summaryParts = new List<string>();
+
+        progress.Report((12, "Arrêt des processus GStockSW4..."));
         await StopRunningGStockProcessesAsync(ct);
 
-        progress.Report((45, "Suppression des raccourcis et clés système..."));
+        if (options.DeleteDatabaseOnUninstall)
+        {
+            progress.Report((30, $"Suppression de la base SQL [{options.DatabaseName}] sur {options.ServerAddress}..."));
+            var (dropped, dbMsg) = await SqlNetworkConfigurator.DropDatabaseIfExistsAsync(
+                options.ServerAddress,
+                options.DatabaseName,
+                ct);
+            summaryParts.Add(dbMsg);
+            if (!dropped && dbMsg.StartsWith("Impossible", StringComparison.OrdinalIgnoreCase))
+            {
+                summaryParts.Add("Avertissement : vérifiez les droits SQL Administrateur.");
+            }
+        }
+        else
+        {
+            summaryParts.Add($"Base SQL [{options.DatabaseName}] conservée sur le poste.");
+        }
+
+        progress.Report((52, "Suppression des raccourcis et clés système..."));
         ShortcutAndRegistryService.RemoveShortcutsAndRegistry();
 
-        progress.Report((75, "Suppression des fichiers programme..."));
+        if (options.PurgeAllAppDataAndConfig)
+        {
+            progress.Report((68, "Suppression des réglages, journaux, sauvegardes et pare-feu..."));
+            ShortcutAndRegistryService.RemoveAllLocalDataAndFirewall();
+            summaryParts.Add("Données locales (AppData / ProgramData / Registre / Pare-feu) supprimées.");
+        }
+
+        progress.Report((84, "Suppression des fichiers du programme..."));
+        var installDir = options.InstallDir;
+        bool deferredSelfDelete = false;
         if (!string.IsNullOrWhiteSpace(installDir) && Directory.Exists(installDir))
         {
             var selfPath = Environment.ProcessPath ?? string.Empty;
-            foreach (var file in Directory.EnumerateFiles(installDir, "*", SearchOption.AllDirectories))
+            var fullInstallDir = Path.GetFullPath(installDir);
+            foreach (var file in Directory.EnumerateFiles(fullInstallDir, "*", SearchOption.AllDirectories))
             {
                 ct.ThrowIfCancellationRequested();
-                if (string.Equals(Path.GetFullPath(file), Path.GetFullPath(selfPath), StringComparison.OrdinalIgnoreCase))
+                if (!string.IsNullOrWhiteSpace(selfPath) &&
+                    string.Equals(Path.GetFullPath(file), Path.GetFullPath(selfPath), StringComparison.OrdinalIgnoreCase))
+                {
+                    deferredSelfDelete = true;
                     continue;
+                }
                 try { File.Delete(file); } catch { }
             }
+
+            foreach (var sub in Directory.EnumerateDirectories(fullInstallDir, "*", SearchOption.AllDirectories)
+                         .OrderByDescending(d => d.Length))
+            {
+                try { Directory.Delete(sub, recursive: false); } catch { }
+            }
+
+            if (!deferredSelfDelete)
+            {
+                try { Directory.Delete(fullInstallDir, recursive: true); } catch { }
+            }
+            else
+            {
+                ScheduleDeferredSelfCleanup(selfPath, fullInstallDir);
+            }
+            summaryParts.Add($"Dossier programme supprimé : {installDir}");
         }
 
-        progress.Report((100, "Désinstallation terminée."));
-        return new InstallExecutionResult(
-            true,
-            "GStockSW4 a été désinstallé proprement.\nVotre base de données SQL Server [gstock] a été conservée par sécurité.");
+        progress.Report((100, "Désinstallation complète terminée."));
+        return new InstallExecutionResult(true, string.Join("\n", summaryParts));
+    }
+
+    private static void ScheduleDeferredSelfCleanup(string selfExePath, string installDir)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(selfExePath)) return;
+            var cmd = $"/c ping 127.0.0.1 -n 3 > nul & del /f /q \"{selfExePath}\" & rmdir /s /q \"{installDir}\"";
+            Process.Start(new ProcessStartInfo("cmd.exe", cmd)
+            {
+                CreateNoWindow = true,
+                UseShellExecute = false,
+                WindowStyle = ProcessWindowStyle.Hidden
+            });
+        }
+        catch { }
     }
 }

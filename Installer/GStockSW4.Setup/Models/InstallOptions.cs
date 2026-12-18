@@ -68,4 +68,6 @@ public sealed class InstallOptions
     public bool CreateDesktopShortcut { get; set; } = true;
     public bool CreateStartMenuShortcut { get; set; } = true;
     public bool LaunchAfterInstall { get; set; } = true;
+    public bool PurgeAllAppDataAndConfig { get; set; } = true;
+    public bool DeleteDatabaseOnUninstall { get; set; } = false;
 }

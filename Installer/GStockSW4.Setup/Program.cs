@@ -49,6 +49,7 @@ internal static class Program
 
         var existing = EnvironmentDetector.DetectExistingInstall();
         var sqlInstances = EnvironmentDetector.DetectLocalSqlInstances();
+        var dbs = SqlNetworkConfigurator.DetectInstancesWithGstockDatabase(sqlInstances);
         _ = await LanServerScanner.ScanAsync(timeoutMs: 300);
 
         using (var splash = new SetupSplashProgressForm("Vérification Splash GStockSW4"))
@@ -56,7 +57,7 @@ internal static class Program
             splash.UpdateProgress(50, "Test de la fenêtre de chargement...");
         }
 
-        Console.WriteLine($"INSTALLER_VERIFY_OK: Icon=OK, Branding=OK, {payloadMsg}, SqlInstances={sqlInstances.Count}, ExistingInstalled={existing.IsInstalled}");
+        Console.WriteLine($"INSTALLER_VERIFY_OK: Icon=OK, Branding=OK, {payloadMsg}, SqlInstances={sqlInstances.Count}, GstockDbCount={dbs.Count}, ExistingInstalled={existing.IsInstalled}");
         return 0;
     }
 }

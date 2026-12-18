@@ -135,6 +135,46 @@ public static class ShortcutAndRegistryService
 
         try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\GStockSW4", throwOnMissingSubKey: false); } catch { }
         try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\GStockSW4", throwOnMissingSubKey: false); } catch { }
+        try { Registry.LocalMachine.DeleteSubKeyTree(@"Software\GStockSW4", throwOnMissingSubKey: false); } catch { }
+        try { Registry.LocalMachine.DeleteSubKeyTree(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\GStockSW4", throwOnMissingSubKey: false); } catch { }
+    }
+
+    public static void RemoveAllLocalDataAndFirewall()
+    {
+        var dirs = new[]
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GStockSW4"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "GStockSW4")
+        };
+
+        foreach (var dir in dirs)
+        {
+            try
+            {
+                if (Directory.Exists(dir))
+                    Directory.Delete(dir, recursive: true);
+            }
+            catch { }
+        }
+
+        if (EnvironmentDetector.IsRunningAsAdministrator())
+        {
+            foreach (var ruleName in new[] { "GStockSW4 SQL TCP 1433", "GStockSW4 SQL Browser UDP 1434", "GStockSW4 LAN Discovery UDP 45890" })
+            {
+                try
+                {
+                    using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = "netsh.exe",
+                        Arguments = $"advfirewall firewall delete rule name=\"{ruleName}\"",
+                        UseShellExecute = false,
+                        CreateNoWindow = true
+                    });
+                    p?.WaitForExit(3000);
+                }
+                catch { }
+            }
+        }
     }
 
     private static void CreateWindowsShortcut(
