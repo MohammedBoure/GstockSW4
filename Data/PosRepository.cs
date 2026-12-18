@@ -17,7 +17,14 @@ public sealed class PosRepository
 
     public async Task<IReadOnlyList<PosDocument>> GetRecentSalesAsync(DateTime? date = null, int station = 1)
     {
+        station = Math.Clamp(station, 1, 99);
         var (bonTbl, _) = TablesForStation(station);
+        var stationFilter = station switch
+        {
+            2 or 3 => string.Empty,
+            1 => "AND b.nmr_f LIKE 'BC-%'",
+            _ => $"AND b.nmr_f LIKE 'BC{station}-%'"
+        };
         var sql = $"""
             SELECT TOP 100
                 b.nmr_f AS NmrF,
@@ -40,6 +47,7 @@ public sealed class PosRepository
             FROM {bonTbl} b
             LEFT JOIN client c ON c.nclient = b.nclient
             WHERE (@dat IS NULL OR (b.date_f >= @dat AND b.date_f < DATEADD(day, 1, @dat)))
+              {stationFilter}
             ORDER BY b.date_f DESC, b.coun_f DESC;
             """;
 
@@ -82,6 +90,7 @@ public sealed class PosRepository
         string operatorName,
         int station = 1)
     {
+        station = Math.Clamp(station, 1, 99);
         var (bonTbl, lineTbl) = TablesForStation(station);
         await using var conn = SqlConnectionFactory.CreateConnection();
         await conn.OpenAsync();
@@ -100,12 +109,14 @@ public sealed class PosRepository
 
             decimal grossTotal = 0m;
             decimal totalProfit = 0m;
-            int lineNo = 1;
+            var indexedLines = lines.Select((line, idx) => (Line: line, LineNo: idx + 1)).ToList();
 
-            foreach (var line in lines)
+            // Lock and update product rows in deterministic Idref order to prevent AB/BA deadlocks under multi-POS load
+            foreach (var item in indexedLines.OrderBy(x => x.Line.Idref ?? string.Empty, StringComparer.OrdinalIgnoreCase))
             {
+                var line = item.Line;
                 line.NmrF = doc.NmrF;
-                line.Nbr = lineNo++;
+                line.Nbr = item.LineNo;
                 line.Dat = doc.DateF;
 
                 var snap = await StockHelper.GetStockSnapshotAsync(conn, tx, line.Idref);
@@ -121,6 +132,12 @@ public sealed class PosRepository
                 grossTotal += amount;
                 totalProfit += profit;
 
+                await StockHelper.AdjustStockAsync(conn, tx, line.Idref, -line.Qv, -line.Uv);
+            }
+
+            foreach (var item in indexedLines)
+            {
+                var line = item.Line;
                 var insertLineSql = $"""
                     INSERT INTO {lineTbl} (
                         nomp, pv, qv, uv, mt, mont, profi, nmr_f, nbr, idref, cb, typ, dat, rms, nom, tim
@@ -147,8 +164,6 @@ public sealed class PosRepository
                     Nom = operatorName,
                     doc.Tim
                 }, tx);
-
-                await StockHelper.AdjustStockAsync(conn, tx, line.Idref, -line.Qv, -line.Uv);
             }
 
             doc.Mont = Math.Round(Math.Max(0m, grossTotal - doc.Rms), 2);
@@ -191,22 +206,23 @@ public sealed class PosRepository
             {
                 await conn.ExecuteAsync("""
                     INSERT INTO caisse (nm, typ, mon, dat, tex, ref, tim, nmr_f, nmr_r, nmr_fc, nmr_c, ncaisse)
-                    VALUES (@Nm, 'Comptoir', @Mon, @Dat, @Tex, @Client, @Tim, '', '', '', @NmrC, 1);
+                    VALUES (@Nm, 'Comptoir', @Mon, @Dat, @Tex, @Client, @Tim, '', '', '', @NmrC, @Ncaisse);
                     """, new
                 {
                     Nm = doc.Raison,
                     Mon = doc.Vers,
                     Dat = doc.DateF,
-                    Tex = $"Vente Comptoir N° {doc.Ref}",
+                    Tex = $"Vente Comptoir P{station:D2} N° {doc.Ref}",
                     Client = doc.Nclient,
                     doc.Tim,
-                    NmrC = doc.NmrF
+                    NmrC = doc.NmrF,
+                    Ncaisse = (short)station
                 }, tx);
             }
 
             await conn.ExecuteAsync(
                 "INSERT INTO log (userr, op, typ, ref, client, dat, tim) VALUES (@User, @Op, 'COMPTOIR', @Ref, @Client, GETDATE(), @Tim);",
-                new { User = operatorName, Op = $"Vente Comptoir N° {doc.Ref} ({doc.Mont:0.00} DA)", Ref = doc.NmrF, Client = doc.Nclient, doc.Tim }, tx);
+                new { User = operatorName, Op = $"Vente Comptoir P{station:D2} N° {doc.Ref} ({doc.Mont:0.00} DA)", Ref = doc.NmrF, Client = doc.Nclient, doc.Tim }, tx);
 
             await tx.CommitAsync();
             return doc;

@@ -411,12 +411,13 @@ public sealed class TruckLoadingRepository
             {
                 await conn.ExecuteAsync("""
                     INSERT INTO caisse (nm, typ, mon, dat, tex, ref, tim, nmr_f, nmr_r, nmr_fc, nmr_c, ncaisse)
-                    VALUES (@Nm, 'Camion', @Mon, @Dat, @Tex, @Idca, @Tim, '', '', @NmrFc, '', 1);
+                    VALUES (@Nm, 'Camion', @Mon, @Dat, @Tex, @Idca, @Tim, '', '', @NmrFc, '', @Ncaisse);
                     """, new
                 {
                     Nm = string.IsNullOrWhiteSpace(doc.Driver) ? operatorName : doc.Driver,
                     Mon = vers, Dat = today, Tex = $"Versement camion {doc.Ref}",
-                    doc.Idca, Tim = tim, NmrFc = nmrFc
+                    doc.Idca, Tim = tim, NmrFc = nmrFc,
+                    Ncaisse = GStockSW4.Services.Hardware.HardwareSettings.CurrentTerminalNumber
                 }, tx);
             }
 

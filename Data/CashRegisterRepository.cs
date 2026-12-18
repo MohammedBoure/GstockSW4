@@ -1,10 +1,13 @@
 using Dapper;
 using GStockSW4.Models;
+using GStockSW4.Services.Hardware;
 
 namespace GStockSW4.Data;
 
+public sealed record StationCashSummary(short Ncaisse, decimal TotalIn, decimal TotalOut, decimal Balance, int TxCount);
+
 /// <summary>
-/// Data access repository for cash register inflows/outflows ([caisse]).
+/// Data access repository for cash register inflows/outflows ([caisse]) with per-terminal separation (ncaisse).
 /// </summary>
 public sealed class CashRegisterRepository
 {
@@ -13,7 +16,8 @@ public sealed class CashRegisterRepository
         DateTime? to = null,
         string? directionFilter = null,
         string? typeFilter = null,
-        string? search = null)
+        string? search = null,
+        int? stationFilter = null)
     {
         const string sql = """
             SELECT
@@ -38,6 +42,7 @@ public sealed class CashRegisterRepository
                    OR (@dir = 'Entrée' AND ISNULL(mon, 0) > 0)
                    OR (@dir = 'Sortie' AND ISNULL(mon, 0) < 0))
               AND (@typ IS NULL OR @typ = '' OR @typ = 'Tous' OR typ = @typ)
+              AND (@ncaisse IS NULL OR ISNULL(ncaisse, 1) = @ncaisse)
               AND (@search IS NULL OR @search = ''
                    OR nm LIKE '%' + @search + '%'
                    OR tex LIKE '%' + @search + '%'
@@ -53,8 +58,31 @@ public sealed class CashRegisterRepository
             to = to?.Date,
             dir = directionFilter?.Trim(),
             typ = typeFilter?.Trim(),
+            ncaisse = stationFilter is >= 1 ? stationFilter : null,
             search = search?.Trim()
         })).AsList();
+    }
+
+    public async Task<IReadOnlyList<StationCashSummary>> GetStationBalancesAsync(
+        DateTime? from = null,
+        DateTime? to = null)
+    {
+        const string sql = """
+            SELECT
+                CAST(ISNULL(ncaisse, 1) AS SMALLINT) AS Ncaisse,
+                SUM(CASE WHEN ISNULL(mon, 0) > 0 THEN mon ELSE 0 END) AS TotalIn,
+                SUM(CASE WHEN ISNULL(mon, 0) < 0 THEN -mon ELSE 0 END) AS TotalOut,
+                SUM(ISNULL(mon, 0)) AS Balance,
+                COUNT(1) AS TxCount
+            FROM caisse
+            WHERE (@from IS NULL OR dat >= @from)
+              AND (@to IS NULL OR dat < DATEADD(day, 1, @to))
+            GROUP BY ISNULL(ncaisse, 1)
+            ORDER BY ISNULL(ncaisse, 1) ASC;
+            """;
+
+        await using var conn = SqlConnectionFactory.CreateConnection();
+        return (await conn.QueryAsync<StationCashSummary>(sql, new { from = from?.Date, to = to?.Date })).AsList();
     }
 
     public async Task<IReadOnlyList<string>> GetTypesAsync()
@@ -76,6 +104,8 @@ public sealed class CashRegisterRepository
         entry.Nm = string.IsNullOrWhiteSpace(entry.Nm) ? operatorName : entry.Nm;
         entry.Tim = string.IsNullOrWhiteSpace(entry.Tim) ? DateTime.Now.ToString("HH:mm:ss") : entry.Tim;
         entry.Dat = entry.Dat == default ? DateTime.Today : entry.Dat;
+        if (entry.Ncaisse < 1)
+            entry.Ncaisse = HardwareSettings.CurrentTerminalNumber;
 
         await using var conn = SqlConnectionFactory.CreateConnection();
         await conn.OpenAsync();
@@ -91,7 +121,7 @@ public sealed class CashRegisterRepository
 
             await conn.ExecuteAsync(
                 "INSERT INTO log (userr, op, typ, ref, client, dat, tim) VALUES (@User, @Op, 'CAISSE', @Ref, '', GETDATE(), @Tim);",
-                new { User = operatorName, Op = $"{entry.Typ}: {entry.Mon:0.00} DA ({entry.Tex})", Ref = $"CAISSE-{id}", entry.Tim }, tx);
+                new { User = operatorName, Op = $"Caisse P{entry.Ncaisse:D2} - {entry.Typ}: {entry.Mon:0.00} DA ({entry.Tex})", Ref = $"CAISSE-{id}", entry.Tim }, tx);
 
             await tx.CommitAsync();
             return id;
@@ -111,14 +141,14 @@ public sealed class CashRegisterRepository
 
         try
         {
-            var info = await conn.QueryFirstOrDefaultAsync<(string Typ, decimal Mon)>(
-                "SELECT TOP 1 ISNULL(typ,'') AS Typ, ISNULL(mon,0) AS Mon FROM caisse WHERE id = @id;",
+            var info = await conn.QueryFirstOrDefaultAsync<(string Typ, decimal Mon, short Ncaisse)>(
+                "SELECT TOP 1 ISNULL(typ,'') AS Typ, ISNULL(mon,0) AS Mon, CAST(ISNULL(ncaisse,1) AS SMALLINT) AS Ncaisse FROM caisse WHERE id = @id;",
                 new { id }, tx);
 
             await conn.ExecuteAsync("DELETE FROM caisse WHERE id = @id;", new { id }, tx);
             await conn.ExecuteAsync(
                 "INSERT INTO log (userr, op, typ, ref, client, dat, tim) VALUES (@User, @Op, 'CAISSE', @Ref, '', GETDATE(), @Tim);",
-                new { User = operatorName, Op = $"Suppression caisse ({info.Typ} {info.Mon:0.00})", Ref = $"CAISSE-{id}", Tim = DateTime.Now.ToString("HH:mm:ss") }, tx);
+                new { User = operatorName, Op = $"Suppression caisse P{info.Ncaisse:D2} ({info.Typ} {info.Mon:0.00})", Ref = $"CAISSE-{id}", Tim = DateTime.Now.ToString("HH:mm:ss") }, tx);
 
             await tx.CommitAsync();
         }

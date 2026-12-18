@@ -69,7 +69,7 @@ public sealed class TruckRepository
             if (string.IsNullOrWhiteSpace(t.Idca))
             {
                 var maxNum = await conn.ExecuteScalarAsync<int?>(
-                    "SELECT MAX(TRY_CAST(idca AS INT)) FROM camion;", transaction: tx) ?? 0;
+                    "SELECT MAX(TRY_CAST(idca AS INT)) FROM camion WITH (UPDLOCK, HOLDLOCK);", transaction: tx) ?? 0;
                 t.Idca = (maxNum + 1).ToString("D4");
             }
 
@@ -215,9 +215,9 @@ public sealed class TruckRepository
             await conn.ExecuteAsync(
                 """
                 INSERT INTO caisse (nm, typ, mon, dat, tex, ref, tim, ncaisse)
-                VALUES (@User, 'Versement Camion', @Mon, GETDATE(), @Tex, @Ref, @Tim, 1);
+                VALUES (@User, 'Versement Camion', @Mon, GETDATE(), @Tex, @Ref, @Tim, @Ncaisse);
                 """,
-                new { User = operatorName, Mon = amount, Tex = remark ?? string.Empty, Ref = idca, Tim = tim }, tx);
+                new { User = operatorName, Mon = amount, Tex = remark ?? string.Empty, Ref = idca, Tim = tim, Ncaisse = GStockSW4.Services.Hardware.HardwareSettings.CurrentTerminalNumber }, tx);
 
             await conn.ExecuteAsync(
                 "INSERT INTO log (userr, op, typ, ref, client, dat, tim) VALUES (@User, @Op, 'CAMION', @Ref, @Ref, GETDATE(), @Tim);",

@@ -119,6 +119,7 @@ public partial class UserPermissionsForm : Form
     {
         try
         {
+            await UserPermissionsService.ReloadAsync(notifyIfCurrentChanged: false);
             _users = (await _accountRepo.GetSelectableUsersAsync()).ToList();
             _cmbUser.Items.Clear();
             foreach (var u in _users)
@@ -180,7 +181,7 @@ public partial class UserPermissionsForm : Form
             AllowViewProfitAndPurchaseCost = GetBtn(AdvMetroButton11)
         };
 
-        UserPermissionsService.SavePermissions(user.Nom, p);
+        await UserPermissionsService.SavePermissionsAsync(user.Nom, p);
         await _logRepo.WriteLogAsync(SessionService.Instance.CurrentUser?.Nom ?? "ADMIN",
             $"Mise à jour permissions utilisateur : {user.Nom}", "PERMISSIONS", user.Nom);
         SuccessMessageForm.ShowMessage($"Permissions enregistrées pour '{user.Nom}'.", this);

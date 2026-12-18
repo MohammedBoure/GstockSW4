@@ -21,6 +21,7 @@ public partial class PosCounterForm : Form
     private readonly System.Windows.Forms.Timer _clockTimer = new() { Interval = 1000 };
 
     private Client _client = new() { Nclient = "0001", Raison = "CLIENTCOMPTOIR" };
+    private int _station = 1;
     private Dictionary<string, string> _favRefs = new(StringComparer.OrdinalIgnoreCase);
     private decimal _remiseAmount;
 
@@ -64,6 +65,8 @@ public partial class PosCounterForm : Form
             Label2.Text = DateTime.Now.ToString("dd/MM/yyyy");
             Label3.Text = DateTime.Now.ToString("HH:mm:ss");
             Label8.Text = SessionService.Instance.CurrentUser?.Nom ?? "ADMIN";
+        _station = Math.Clamp(HardwareSettings.Load().PosTerminalNumber, 1, 99);
+        GradientLabel19.Text = _station.ToString("D2");
             ApplyRoleRestrictions();
             await LoadClientAsync("0001");
             await RefreshRefAndFavoritesAsync();
@@ -241,7 +244,7 @@ public partial class PosCounterForm : Form
     {
         try
         {
-            Edit6.Text = await DocumentNumberService.PreviewNextPosRefAsync(1);
+            Edit6.Text = await DocumentNumberService.PreviewNextPosRefAsync(_station);
             var favs = await _posRepo.GetFavoritesAsync();
             _favRefs.Clear();
             foreach (var f in favs)
@@ -257,7 +260,7 @@ public partial class PosCounterForm : Form
     {
         try
         {
-            var sales = await _posRepo.GetRecentSalesAsync(DateTime.Today, 1);
+            var sales = await _posRepo.GetRecentSalesAsync(DateTime.Today, _station);
             DBAdvGrid2.DataSource = sales.ToList();
         }
         catch { }
@@ -497,7 +500,7 @@ public partial class PosCounterForm : Form
             var id = await _posRepo.HoldSlipAsync(new PendingSlip
             {
                 NmrB = Edit6.Text,
-                Poste = "01",
+                Poste = _station.ToString("D2"),
                 Occup = $"{_cart.Count} art. ({GetNetPayable():0.00} DA)",
                 Nclient = _client.Nclient,
                 Typ = "Comptoir"
@@ -567,7 +570,7 @@ public partial class PosCounterForm : Form
         };
 
         var cartSnapshot = _cart.ToList();
-        var saved = await _posRepo.CompleteSaleAsync(doc, cartSnapshot, SessionService.Instance.CurrentUser?.Nom ?? "ADMIN", 1);
+        var saved = await _posRepo.CompleteSaleAsync(doc, cartSnapshot, SessionService.Instance.CurrentUser?.Nom ?? "ADMIN", _station);
         var hw = HardwareSettings.Load();
         if (hw.CashDrawerEnabled && hw.CashDrawerAutoOpenOnPosSale && !hw.PosUseRawEscPos)
             RawPrinterService.OpenCashDrawer(string.IsNullOrWhiteSpace(hw.CashDrawerPrinterName) ? hw.PosPrinterName : hw.CashDrawerPrinterName);

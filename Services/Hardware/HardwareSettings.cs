@@ -21,6 +21,7 @@ public sealed class HardwareSettings
         "hardware.json");
 
     public string DocumentPrinterName { get; set; } = string.Empty;
+    public int PosTerminalNumber { get; set; } = 1;
     public string PosPrinterName { get; set; } = string.Empty;
     public int PosPaperWidthMm { get; set; } = 80;
     public bool PosAutoPrintOnSale { get; set; }
@@ -62,6 +63,20 @@ public sealed class HardwareSettings
         return new HardwareSettings();
     }
 
+    private static int? _cachedTerminalNumber;
+
+    public static short CurrentTerminalNumber
+    {
+        get
+        {
+            if (_cachedTerminalNumber is >= 1 and <= 99)
+                return (short)_cachedTerminalNumber.Value;
+            var loaded = Load().PosTerminalNumber;
+            _cachedTerminalNumber = loaded;
+            return (short)loaded;
+        }
+    }
+
     public static void Save(HardwareSettings settings, string? overridePath = null)
     {
         var path = string.IsNullOrWhiteSpace(overridePath) ? SettingsFilePath : overridePath;
@@ -70,10 +85,13 @@ public sealed class HardwareSettings
         if (!string.IsNullOrWhiteSpace(dir))
             Directory.CreateDirectory(dir);
         File.WriteAllText(path, JsonSerializer.Serialize(normalized, JsonOptions), Encoding.UTF8);
+        if (string.IsNullOrWhiteSpace(overridePath))
+            _cachedTerminalNumber = normalized.PosTerminalNumber;
     }
 
     private static HardwareSettings Normalize(HardwareSettings s)
     {
+        s.PosTerminalNumber = Math.Clamp(s.PosTerminalNumber, 1, 99);
         s.PosPaperWidthMm = s.PosPaperWidthMm == 58 ? 58 : 80;
         s.ScaleBaudRate = s.ScaleBaudRate > 0 ? s.ScaleBaudRate : 9600;
         s.ScaleWeightPrefixes = string.IsNullOrWhiteSpace(s.ScaleWeightPrefixes) ? "20,21" : s.ScaleWeightPrefixes.Trim();

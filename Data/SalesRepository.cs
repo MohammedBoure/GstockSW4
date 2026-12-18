@@ -486,7 +486,7 @@ public sealed class SalesRepository
         {
             await conn.ExecuteAsync("""
                 INSERT INTO caisse (nm, typ, mon, dat, tex, ref, tim, nmr_f, nmr_r, nmr_fc, nmr_c, ncaisse)
-                VALUES (@Nm, 'Vente', @Mon, @Dat, @Tex, @Client, @Tim, @NmrF, '', '', '', 1);
+                VALUES (@Nm, 'Vente', @Mon, @Dat, @Tex, @Client, @Tim, @NmrF, '', '', '', @Ncaisse);
                 """, new
             {
                 Nm = doc.Raison,
@@ -495,7 +495,8 @@ public sealed class SalesRepository
                 Tex = $"Règlement {doc.Typ} {doc.Ref}",
                 Client = doc.Nclient,
                 doc.Tim,
-                doc.NmrF
+                doc.NmrF,
+                Ncaisse = GStockSW4.Services.Hardware.HardwareSettings.CurrentTerminalNumber
             }, tx);
         }
     }

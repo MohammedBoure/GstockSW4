@@ -64,6 +64,11 @@ internal static class Program
             return VerifyBackupRestoreAsync().GetAwaiter().GetResult();
         }
 
+        if (args.Any(a => string.Equals(a, "--verify-concurrency", StringComparison.OrdinalIgnoreCase)))
+        {
+            return VerifyConcurrencyAsync().GetAwaiter().GetResult();
+        }
+
         int pdfIdx = Array.FindIndex(args, a => string.Equals(a, "--export-pdfs", StringComparison.OrdinalIgnoreCase));
         if (pdfIdx >= 0)
         {
@@ -1374,5 +1379,114 @@ internal static class Program
         }
 
         return 0;
+    }
+
+    private static async Task<int> VerifyConcurrencyAsync()
+    {
+        var ok = await SessionService.Instance.InitializeAsync();
+        if (!ok)
+            throw new InvalidOperationException($"SQL connection failed: {SessionService.Instance.ConnectionError}");
+
+        var prodRepo = new ProductRepository();
+        var posRepo = new PosRepository();
+        var caisseRepo = new CashRegisterRepository();
+        var permRepo = new UserPermissionsRepository();
+
+        var tag = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+        var refA = $"CONC-A-{tag}";
+        var refB = $"CONC-B-{tag}";
+        var tempUser = $"CONC_USR_{tag}";
+        var createdSales = new List<(string NmrF, int Station)>();
+
+        try
+        {
+            await prodRepo.AddAsync(new Product { Idref = refA, Desi = "TEST CONC A", Pa = 100m, Pu = 120m, Pch = 150m, Qt = 100, Qu = 1, Destocker = "1", Disp = "1" }, "VERIFY");
+            await prodRepo.AddAsync(new Product { Idref = refB, Desi = "TEST CONC B", Pa = 200m, Pu = 250m, Pch = 300m, Qt = 100, Qu = 1, Destocker = "1", Disp = "1" }, "VERIFY");
+
+            // Baseline per-station totals before concurrent burst
+            var beforeTotals = (await caisseRepo.GetStationBalancesAsync(DateTime.Today, DateTime.Today))
+                .ToDictionary(s => (int)s.Ncaisse, s => s.Balance);
+
+            // Fire 8 simultaneous checkouts across 4 POS stations (01..04) with opposite line order [A,B] vs [B,A]
+            var tasks = new List<Task<PosDocument>>();
+            for (int i = 0; i < 8; i++)
+            {
+                int station = (i % 4) + 1;
+                bool reverse = (i % 2) == 1;
+                tasks.Add(Task.Run(async () =>
+                {
+                    var lineA = new PosLine { Idref = refA, Nomp = "TEST CONC A", Pv = 150m, Pa = 100m, Qv = 1, Uv = 0 };
+                    var lineB = new PosLine { Idref = refB, Nomp = "TEST CONC B", Pv = 300m, Pa = 200m, Qv = 1, Uv = 0 };
+                    var lines = reverse ? new List<PosLine> { lineB, lineA } : new List<PosLine> { lineA, lineB };
+                    var doc = new PosDocument { DateF = DateTime.Today, Nclient = "0001", Raison = "CLIENTCOMPTOIR", Vers = 450m };
+                    return await posRepo.CompleteSaleAsync(doc, lines, $"CAISSIER_P{station:D2}", station);
+                }));
+            }
+
+            var results = await Task.WhenAll(tasks);
+            foreach (var r in results)
+            {
+                var st = r.NmrF.StartsWith("BC4-", StringComparison.OrdinalIgnoreCase) ? 4
+                       : r.NmrF.StartsWith("BC3-", StringComparison.OrdinalIgnoreCase) ? 3
+                       : r.NmrF.StartsWith("BC2-", StringComparison.OrdinalIgnoreCase) ? 2 : 1;
+                createdSales.Add((r.NmrF, st));
+            }
+
+            var distinctRefs = results.Select(r => r.NmrF).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+            if (distinctRefs != 8)
+                throw new InvalidOperationException($"Duplicate POS ticket numbers detected: {distinctRefs}/8 unique.");
+
+            var afterA = await prodRepo.GetByRefAsync(refA);
+            var afterB = await prodRepo.GetByRefAsync(refB);
+            if (afterA == null || Math.Abs(afterA.Qt - 92.0) > 0.001)
+                throw new InvalidOperationException($"Stock race detected on {refA}: expected 92, got {afterA?.Qt}.");
+            if (afterB == null || Math.Abs(afterB.Qt - 92.0) > 0.001)
+                throw new InvalidOperationException($"Stock race detected on {refB}: expected 92, got {afterB?.Qt}.");
+
+            var afterTotals = (await caisseRepo.GetStationBalancesAsync(DateTime.Today, DateTime.Today))
+                .ToDictionary(s => (int)s.Ncaisse, s => s.Balance);
+            for (int s = 1; s <= 4; s++)
+            {
+                var delta = afterTotals.GetValueOrDefault(s, 0m) - beforeTotals.GetValueOrDefault(s, 0m);
+                if (delta != 900m)
+                    throw new InvalidOperationException($"Station P{s:D2} cash register delta mismatch: expected 900.00, got {delta:0.00}.");
+            }
+
+            // Verify centralized SQL user permissions across simulated client cache reset
+            var expectedPerms = new UserPermissionSet
+            {
+                Clients = true, Fournisseurs = false, Factures = false, Bons = true,
+                Proforma = false, Produits = true, Avoire = false, Comptoir = true,
+                GestionCamion = false, Casse = false,
+                AllowDeleteDocuments = false, AllowViewProfitAndPurchaseCost = false
+            };
+            await permRepo.SaveAsync(tempUser, expectedPerms, "VERIFY");
+            UserPermissionsService.ClearCache();
+            await UserPermissionsService.ReloadAsync(notifyIfCurrentChanged: false);
+            var loaded = UserPermissionsService.GetPermissions(new Account { Nom = tempUser, Typ = "CAISSIER" });
+            if (!loaded.ValueEquals(expectedPerms))
+                throw new InvalidOperationException("Centralized SQL permissions round-trip mismatch.");
+
+            Console.WriteLine($"CONCURRENCY_VERIFY_OK: ParallelSales=8, UniqueRefs=8/8, StockA={afterA.Qt}, StockB={afterB.Qt}, StationDeltas=[C01:900,C02:900,C03:900,C04:900], SqlPermissions=OK");
+            return 0;
+        }
+        finally
+        {
+            foreach (var (nmrF, st) in createdSales)
+            {
+                try { await posRepo.DeleteSaleAsync(nmrF, "VERIFY", st); } catch { }
+            }
+            try { await prodRepo.DeleteAsync(refA, "VERIFY"); } catch { }
+            try { await prodRepo.DeleteAsync(refB, "VERIFY"); } catch { }
+            try { await permRepo.DeleteAsync(tempUser); } catch { }
+            try
+            {
+                await using var conn = SqlConnectionFactory.CreateConnection();
+                await conn.OpenAsync();
+                await conn.ExecuteAsync("DELETE FROM log WHERE userr = 'VERIFY' OR userr LIKE 'CAISSIER_P%';");
+                await UserPermissionsService.ReloadAsync(notifyIfCurrentChanged: false);
+            }
+            catch { }
+        }
     }
 }

@@ -37,7 +37,7 @@ public static class StockHelper
                 ISNULL(pu, 0) AS Pu,
                 ISNULL(pch, 0) AS Pch,
                 ISNULL(destocker, '1') AS Destocker
-            FROM product
+            FROM product WITH (UPDLOCK, ROWLOCK)
             WHERE idref = @idref AND idp > 0;
             """;
         var row = await conn.QueryFirstOrDefaultAsync<SnapshotRow>(sql, new { idref }, tx);

@@ -117,7 +117,7 @@ public sealed class ProductRepository
         {
             if (p.Idp <= 0)
             {
-                var maxIdp = await conn.ExecuteScalarAsync<double?>("SELECT MAX(idp) FROM product WHERE idp > 0;", transaction: tx) ?? 0;
+                var maxIdp = await conn.ExecuteScalarAsync<double?>("SELECT MAX(idp) FROM product WITH (UPDLOCK, HOLDLOCK) WHERE idp > 0;", transaction: tx) ?? 0;
                 p.Idp = Math.Floor(maxIdp) + 1;
             }
             if (string.IsNullOrWhiteSpace(p.Idref))

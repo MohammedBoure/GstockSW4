@@ -75,7 +75,7 @@ public sealed class ClientRepository
             if (string.IsNullOrWhiteSpace(c.Nclient))
             {
                 var maxNum = await conn.ExecuteScalarAsync<int?>(
-                    "SELECT MAX(TRY_CAST(nclient AS INT)) FROM client;", transaction: tx) ?? 0;
+                    "SELECT MAX(TRY_CAST(nclient AS INT)) FROM client WITH (UPDLOCK, HOLDLOCK);", transaction: tx) ?? 0;
                 c.Nclient = (maxNum + 1).ToString("D4");
             }
 
@@ -230,9 +230,9 @@ public sealed class ClientRepository
             await conn.ExecuteAsync(
                 """
                 INSERT INTO caisse (nm, typ, mon, dat, tex, ref, tim, ncaisse)
-                VALUES (@User, 'Versement Client', @Mon, GETDATE(), @Tex, @Ref, @Tim, 1);
+                VALUES (@User, 'Versement Client', @Mon, GETDATE(), @Tex, @Ref, @Tim, @Ncaisse);
                 """,
-                new { User = operatorName, Mon = amount, Tex = remark ?? string.Empty, Ref = nclient, Tim = tim }, tx);
+                new { User = operatorName, Mon = amount, Tex = remark ?? string.Empty, Ref = nclient, Tim = tim, Ncaisse = GStockSW4.Services.Hardware.HardwareSettings.CurrentTerminalNumber }, tx);
 
             await SyncClientTotalsAsync(conn, tx, nclient);
 

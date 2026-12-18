@@ -54,6 +54,8 @@ public sealed class SessionService
 
             await ReloadCompanyAsync();
             await ReloadSettingsAsync();
+            UserPermissionsRepository.ResetSchemaCache();
+            await UserPermissionsService.ReloadAsync(notifyIfCurrentChanged: true);
         }
 
         SessionChanged?.Invoke(this, EventArgs.Empty);
@@ -66,6 +68,8 @@ public sealed class SessionService
         bool changed = ok != IsConnected;
         IsConnected = ok;
         ConnectionError = ok ? string.Empty : msg;
+        if (ok)
+            await UserPermissionsService.ReloadAsync(notifyIfCurrentChanged: true);
         if (changed)
             SessionChanged?.Invoke(this, EventArgs.Empty);
         return ok;
@@ -79,6 +83,7 @@ public sealed class SessionService
 
         await ReloadCompanyAsync();
         await ReloadSettingsAsync();
+        await UserPermissionsService.ReloadAsync(notifyIfCurrentChanged: false);
         await SafeWriteLogAsync(user.Nom, $"Connexion : {user.Nom}", "AUTH");
 
         SessionChanged?.Invoke(this, EventArgs.Empty);

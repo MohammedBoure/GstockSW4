@@ -20,6 +20,7 @@ public sealed class HardwareAndMcpSettingsForm : Form
     private readonly LookupComboBox _cmbDocPrinter;
     private readonly LookupComboBox _cmbPosPrinter;
     private readonly LookupComboBox _cmbPosPaper;
+    private readonly NumericUpDown _numTerminalNumber;
     private readonly CheckBox _chkPosAutoPrint;
     private readonly CheckBox _chkPosEscPos;
     private readonly LookupComboBox _cmbBarcodePrinter;
@@ -83,6 +84,20 @@ public sealed class HardwareAndMcpSettingsForm : Form
         _cmbPosPaper.Items.AddRange(["80 mm", "58 mm"]);
         _cmbPosPaper.SelectedIndex = _settings.PosPaperWidthMm == 58 ? 1 : 0;
         tabPrint.Controls.Add(_cmbPosPaper);
+
+        tabPrint.Controls.Add(GStockDialogTheme.CreateFieldLabel("N° Caisse (01..99)", 382, 110, 190, 26));
+        _numTerminalNumber = new NumericUpDown
+        {
+            Name = "numTerminalNumber",
+            Location = new Point(580, 111),
+            Size = new Size(98, 25),
+            Minimum = 1,
+            Maximum = 99,
+            Value = Math.Clamp(_settings.PosTerminalNumber, 1, 99),
+            Font = UiFontStore.GetFont("Arial", 9.5f, FontStyle.Bold),
+            TextAlign = HorizontalAlignment.Center
+        };
+        tabPrint.Controls.Add(_numTerminalNumber);
 
         _chkPosAutoPrint = new CheckBox { Text = "Impression auto après validation POS", Location = new Point(16, 144), Size = new Size(320, 24), Font = UiFontStore.GetFont("Arial", 9.0f, FontStyle.Bold), Checked = _settings.PosAutoPrintOnSale };
         _chkPosEscPos = new CheckBox { Text = "Mode thermique RAW ESC/POS", Location = new Point(365, 144), Size = new Size(300, 24), Font = UiFontStore.GetFont("Arial", 9.0f, FontStyle.Bold), Checked = _settings.PosUseRawEscPos };
@@ -343,6 +358,7 @@ public sealed class HardwareAndMcpSettingsForm : Form
         _settings.DocumentPrinterName = _cmbDocPrinter.SelectedIndex <= 0 ? string.Empty : _cmbDocPrinter.Text;
         _settings.PosPrinterName = _cmbPosPrinter.SelectedIndex <= 0 ? string.Empty : _cmbPosPrinter.Text;
         _settings.PosPaperWidthMm = _cmbPosPaper.SelectedIndex == 1 ? 58 : 80;
+        _settings.PosTerminalNumber = (int)_numTerminalNumber.Value;
         _settings.PosAutoPrintOnSale = _chkPosAutoPrint.Checked;
         _settings.PosUseRawEscPos = _chkPosEscPos.Checked;
         _settings.BarcodePrinterName = _cmbBarcodePrinter.SelectedIndex <= 0 ? string.Empty : _cmbBarcodePrinter.Text;

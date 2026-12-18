@@ -73,7 +73,7 @@ public sealed class SupplierRepository
             if (string.IsNullOrWhiteSpace(s.Nfour))
             {
                 var maxNum = await conn.ExecuteScalarAsync<int?>(
-                    "SELECT MAX(TRY_CAST(nfour AS INT)) FROM fournisseur;", transaction: tx) ?? 0;
+                    "SELECT MAX(TRY_CAST(nfour AS INT)) FROM fournisseur WITH (UPDLOCK, HOLDLOCK);", transaction: tx) ?? 0;
                 s.Nfour = (maxNum + 1).ToString("D4");
             }
 
@@ -223,9 +223,9 @@ public sealed class SupplierRepository
             await conn.ExecuteAsync(
                 """
                 INSERT INTO caisse (nm, typ, mon, dat, tex, ref, tim, ncaisse)
-                VALUES (@User, 'Versement Fournisseur', @Mon, GETDATE(), @Tex, @Ref, @Tim, 1);
+                VALUES (@User, 'Versement Fournisseur', @Mon, GETDATE(), @Tex, @Ref, @Tim, @Ncaisse);
                 """,
-                new { User = operatorName, Mon = -amount, Tex = remark ?? string.Empty, Ref = nfour, Tim = tim }, tx);
+                new { User = operatorName, Mon = -amount, Tex = remark ?? string.Empty, Ref = nfour, Tim = tim, Ncaisse = GStockSW4.Services.Hardware.HardwareSettings.CurrentTerminalNumber }, tx);
 
             await SyncSupplierTotalsAsync(conn, tx, nfour);
 

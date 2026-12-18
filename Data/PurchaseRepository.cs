@@ -465,7 +465,7 @@ public sealed class PurchaseRepository
         {
             await conn.ExecuteAsync("""
                 INSERT INTO caisse (nm, typ, mon, dat, tex, ref, tim, nmr_f, nmr_r, nmr_fc, nmr_c, ncaisse)
-                VALUES (@Nm, 'Achat', @Mon, @Dat, @Tex, @Four, @Tim, '', @NmrR, '', '', 1);
+                VALUES (@Nm, 'Achat', @Mon, @Dat, @Tex, @Four, @Tim, '', @NmrR, '', '', @Ncaisse);
                 """, new
             {
                 Nm = doc.Raison,
@@ -474,7 +474,8 @@ public sealed class PurchaseRepository
                 Tex = $"Paiement achat {doc.Ref}",
                 Four = doc.Nfour,
                 doc.Tim,
-                doc.NmrR
+                doc.NmrR,
+                Ncaisse = GStockSW4.Services.Hardware.HardwareSettings.CurrentTerminalNumber
             }, tx);
         }
     }

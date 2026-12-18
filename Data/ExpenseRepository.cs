@@ -60,7 +60,7 @@ public sealed class ExpenseRepository
 
             await conn.ExecuteAsync("""
                 INSERT INTO caisse (nm, typ, mon, dat, tex, ref, tim, ncaisse)
-                VALUES (@Nm, 'Dépense', @Mon, @Dat, @Tex, @Ref, @Tim, 1);
+                VALUES (@Nm, 'Dépense', @Mon, @Dat, @Tex, @Ref, @Tim, @Ncaisse);
                 """, new
             {
                 Nm = operatorName,
@@ -68,7 +68,8 @@ public sealed class ExpenseRepository
                 entry.Dat,
                 Tex = entry.Desi,
                 Ref = $"FRAIS-{id}",
-                entry.Tim
+                entry.Tim,
+                Ncaisse = GStockSW4.Services.Hardware.HardwareSettings.CurrentTerminalNumber
             }, tx);
 
             await conn.ExecuteAsync(
