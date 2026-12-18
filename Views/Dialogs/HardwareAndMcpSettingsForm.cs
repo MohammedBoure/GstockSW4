@@ -112,18 +112,63 @@ public sealed class HardwareAndMcpSettingsForm : Form
 
         _cmbDrawerPrinter = AddPrinterRow(tabPrint, "Imprimante reliée au tiroir :", 276, printers, _settings.CashDrawerPrinterName);
 
+        var btnTestPos = new Button
+        {
+            Text = "Tester Ticket POS",
+            Location = new Point(16, 318),
+            Size = new Size(145, 32),
+            BackColor = Color.FromArgb(46, 134, 193),
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat,
+            Font = UiFontStore.GetFont("Segoe UI", 8.8f, FontStyle.Bold)
+        };
+        btnTestPos.FlatAppearance.BorderSize = 0;
+
         var btnTestDrawer = new Button
         {
             Text = "Tester Ouverture Tiroir",
-            Location = new Point(16, 318),
-            Size = new Size(195, 32),
+            Location = new Point(168, 318),
+            Size = new Size(175, 32),
             BackColor = Color.FromArgb(30, 92, 148),
             ForeColor = Color.White,
             FlatStyle = FlatStyle.Flat,
-            Font = UiFontStore.GetFont("Segoe UI", 9f, FontStyle.Bold)
+            Font = UiFontStore.GetFont("Segoe UI", 8.8f, FontStyle.Bold)
         };
         btnTestDrawer.FlatAppearance.BorderSize = 0;
-        _lblHardwareTestStatus = new Label { Location = new Point(224, 322), Size = new Size(430, 26), ForeColor = Color.FromArgb(65, 82, 102) };
+        _lblHardwareTestStatus = new Label { Location = new Point(350, 318), Size = new Size(305, 34), ForeColor = Color.FromArgb(65, 82, 102) };
+
+        btnTestPos.Click += (_, _) =>
+        {
+            var prn = _cmbPosPrinter.SelectedIndex <= 0 ? null : _cmbPosPrinter.Text;
+            var widthMm = _cmbPosPaper.SelectedIndex == 1 ? 58 : 80;
+            var sampleDoc = new GStockSW4.Models.PosDocument
+            {
+                Ref = "TEST-001",
+                DateF = DateTime.Today,
+                Tim = DateTime.Now.ToString("HH:mm:ss"),
+                Raison = "TEST COMPTOIR",
+                Mont = 180m,
+                Vers = 200m,
+                Rest = 0m
+            };
+            var sampleLines = new List<GStockSW4.Models.PosLine>
+            {
+                new() { Nbr = 1, Nomp = "TEST ARTICLE 1", Pv = 100m, Qv = 1, Mont = 100m },
+                new() { Nbr = 2, Nomp = "TEST ARTICLE 2", Pv = 40m, Qv = 2, Mont = 80m }
+            };
+            var resolved = RawPrinterService.ResolvePrinterName(prn);
+            if (string.IsNullOrWhiteSpace(resolved))
+            {
+                _lblHardwareTestStatus.ForeColor = Color.Crimson;
+                _lblHardwareTestStatus.Text = "Aucune imprimante ticket configurée.";
+                return;
+            }
+            var esc = RawPrinterService.BuildEscPosReceiptBytes(sampleDoc, sampleLines, SessionService.Instance.Company, widthMm, openDrawer: false);
+            var (ok, msg) = RawPrinterService.SendRawBytes(resolved, esc, "GStockSW4 Test Ticket");
+            _lblHardwareTestStatus.ForeColor = ok ? Color.FromArgb(22, 130, 76) : Color.Crimson;
+            _lblHardwareTestStatus.Text = msg;
+        };
+
         btnTestDrawer.Click += (_, _) =>
         {
             var prn = _cmbDrawerPrinter.SelectedIndex <= 0 ? (_cmbPosPrinter.SelectedIndex <= 0 ? null : _cmbPosPrinter.Text) : _cmbDrawerPrinter.Text;
@@ -131,7 +176,7 @@ public sealed class HardwareAndMcpSettingsForm : Form
             _lblHardwareTestStatus.ForeColor = ok ? Color.FromArgb(22, 130, 76) : Color.Crimson;
             _lblHardwareTestStatus.Text = msg;
         };
-        tabPrint.Controls.AddRange([btnTestDrawer, _lblHardwareTestStatus]);
+        tabPrint.Controls.AddRange([btnTestPos, btnTestDrawer, _lblHardwareTestStatus]);
         tabs.TabPages.Add(tabPrint);
 
         // Tab 2: Balance & Afficheur Client
