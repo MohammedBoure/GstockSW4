@@ -71,10 +71,18 @@ public partial class PageModifierCommande : UserControl
         LUCombo13.Items.Clear();
         LUCombo13.Items.AddRange(["Espèce", "Chèque", "Virement", "À terme"]);
 
-        Load += async (_, _) => await RefreshDocumentsAsync();
+        Load += async (_, _) =>
+        {
+            ApplyPermissions();
+            await RefreshDocumentsAsync();
+        };
         VisibleChanged += async (_, _) =>
         {
-            if (Visible && !DesignMode) await RefreshDocumentsAsync();
+            if (Visible && !DesignMode)
+            {
+                ApplyPermissions();
+                await RefreshDocumentsAsync();
+            }
         };
 
         AdvGlowButton6.Click += async (_, _) => { _fromFilter = DateTime.Today; _toFilter = DateTime.Today; await RefreshDocumentsAsync(); };
@@ -171,7 +179,10 @@ public partial class PageModifierCommande : UserControl
         Edit29.Text = _currentDoc.Tva.ToString("0.00", CultureInfo.InvariantCulture);
         Edit71.Text = _currentDoc.Rms.ToString("0.00", CultureInfo.InvariantCulture);
         Edit28.Text = _currentDoc.Ttc.ToString("0.00", CultureInfo.InvariantCulture);
-        Edit30.Text = _currentDoc.Profi.ToString("0.00", CultureInfo.InvariantCulture);
+        var canSeeProfit = UserPermissionsService.Current.AllowViewProfitAndPurchaseCost;
+        Edit30.Text = canSeeProfit
+            ? _currentDoc.Profi.ToString("0.00", CultureInfo.InvariantCulture)
+            : "****";
         AdvLUEdit149.Text = _currentDoc.Vers.ToString("0.00", CultureInfo.InvariantCulture);
         AdvLUEdit150.Text = _currentDoc.Rest.ToString("0.00", CultureInfo.InvariantCulture);
         AdvLUEdit151.Text = _currentDoc.Vers.ToString("0.00", CultureInfo.InvariantCulture);
@@ -239,6 +250,7 @@ public partial class PageModifierCommande : UserControl
 
     private void DeleteSelectedLine()
     {
+        if (!UserPermissionsService.Current.AllowDeleteDocuments) return;
         if (DBGrid6.CurrentRow?.DataBoundItem is not SaleLine line) return;
         _lines.Remove(line);
         short i = 1;
@@ -279,8 +291,22 @@ public partial class PageModifierCommande : UserControl
         await RefreshDocumentsAsync();
     }
 
+    private void ApplyPermissions()
+    {
+        var perms = UserPermissionsService.Current;
+        BitBtn40.Enabled = perms.AllowDeleteDocuments;
+        btn2.Enabled = perms.AllowDeleteDocuments;
+        Edit30.Visible = perms.AllowViewProfitAndPurchaseCost;
+        GradientLabel51.Visible = perms.AllowViewProfitAndPurchaseCost;
+    }
+
     private async Task DeleteCurrentDocumentAsync()
     {
+        if (!UserPermissionsService.Current.AllowDeleteDocuments)
+        {
+            MessageBox.Show("Suppression non autorisée pour ce compte.", "Accès refusé", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
         if (_currentDoc == null) return;
         if (QuestionMessageForm.Ask($"Supprimer le document {_currentDoc.Ref} ?", FindForm()) != DialogResult.Yes)
             return;

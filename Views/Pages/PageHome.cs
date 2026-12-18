@@ -13,11 +13,33 @@ public partial class PageHome : UserControl
     {
         InitializeComponent();
         WireNavigation();
+        SessionService.Instance.SessionChanged += (_, _) => ApplyPermissions();
+        UserPermissionsService.PermissionsChanged += (_, _) => ApplyPermissions();
+        ApplyPermissions();
         VisibleChanged += async (_, _) =>
         {
+            ApplyPermissions();
             if (Visible && !DesignMode && SessionService.Instance.IsConnected)
                 await RefreshMetricsAsync();
         };
+    }
+
+    private void ApplyPermissions()
+    {
+        if (InvokeRequired)
+        {
+            BeginInvoke(ApplyPermissions);
+            return;
+        }
+        var p = UserPermissionsService.Current;
+        AdvShapeButton41.Enabled = p.AllowViewProfitAndPurchaseCost;
+        AdvShapeButton42.Enabled = p.Bons || p.Factures || p.Proforma || p.Avoire;
+        AdvShapeButton44.Enabled = p.Produits;
+        AdvShapeButton45.Enabled = p.Fournisseurs;
+        AdvShapeButton50.Enabled = p.Bons || p.Factures || p.Proforma;
+        AdvShapeButton51.Enabled = p.Fournisseurs;
+        AdvShapeButton48.Enabled = p.Produits;
+        AdvShapeButton49.Enabled = p.AllowViewProfitAndPurchaseCost;
     }
 
     private void WireNavigation()

@@ -74,6 +74,16 @@ public partial class ProductListForm : Form
     {
         try
         {
+            var perms = UserPermissionsService.Current;
+            AdvShapeButton5.Enabled = perms.AllowDeleteDocuments;
+            foreach (DataGridViewColumn col in DBGrid1.Columns)
+            {
+                if (string.Equals(col.DataPropertyName, "Pa", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(col.HeaderText?.Trim(), "Achat", StringComparison.OrdinalIgnoreCase))
+                {
+                    col.Visible = perms.AllowViewProfitAndPurchaseCost;
+                }
+            }
             var rows = await _repo.GetAllAsync(Edit1.Text, AdvLUEdit159.Text);
             DBGrid1.DataSource = rows.ToList();
         }
@@ -101,6 +111,7 @@ public partial class ProductListForm : Form
 
     private async Task DeleteSelectedAsync()
     {
+        if (!UserPermissionsService.Current.AllowDeleteDocuments) return;
         if (DBGrid1.CurrentRow?.DataBoundItem is not Product p) return;
         if (QuestionMessageForm.Ask($"Voulez-vous supprimer '{p.Desi}' ?", this) != DialogResult.Yes) return;
 

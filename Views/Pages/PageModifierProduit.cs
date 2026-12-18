@@ -141,6 +141,15 @@ public partial class PageModifierProduit : UserControl
     {
         try
         {
+            var perms = UserPermissionsService.Current;
+            foreach (DataGridViewColumn col in DBGrid5.Columns)
+            {
+                if (string.Equals(col.DataPropertyName, "Pa", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(col.HeaderText?.Trim(), "Achat", StringComparison.OrdinalIgnoreCase))
+                {
+                    col.Visible = perms.AllowViewProfitAndPurchaseCost;
+                }
+            }
             var rows = (await _productRepo.GetAllAsync(Edit151.Text, AdvLUEdit153.Text)).ToList();
             DBGrid5.DataSource = rows;
             if (rows.Count > 0)
@@ -154,9 +163,10 @@ public partial class PageModifierProduit : UserControl
     private void LoadProductIntoFields(Product p)
     {
         _current = p;
+        var perms = UserPermissionsService.Current;
         AdvGlowButton82.Enabled = true;
         BitBtn34.Enabled = true;
-        BitBtn6.Enabled = true;
+        BitBtn6.Enabled = perms.AllowDeleteDocuments;
         BitBtn10.Enabled = true;
         BitBtn10.Visible = true;
         Edit150.Text = p.Idref;
@@ -170,6 +180,8 @@ public partial class PageModifierProduit : UserControl
         LUCombo11.Text = p.Grou;
         LUCombo7.Text = p.Mesu;
 
+        Edit11.UseSystemPasswordChar = !perms.AllowViewProfitAndPurchaseCost;
+        Edit11.ReadOnly = !perms.AllowViewProfitAndPurchaseCost;
         Edit11.Text = p.Pa.ToString("0.00", CultureInfo.InvariantCulture);
         Edit69.Text = p.Pu.ToString("0.00", CultureInfo.InvariantCulture);
         Edit136.Text = p.Pch.ToString("0.00", CultureInfo.InvariantCulture);

@@ -29,6 +29,16 @@ public partial class PageAdministration : UserControl
     {
         Edit74.UseSystemPasswordChar = true;
         Edit75.UseSystemPasswordChar = true;
+        AdvGlowButton2.Enabled = true;
+        AdvGlowButton3.Enabled = true;
+        AdvGlowButton12.Enabled = true;
+
+        Edit73.Items.Clear();
+        Edit73.Items.AddRange(["USER", "CAISSIER", "VENDEUR", "ADMIN"]);
+        Edit73.SelectedIndex = 0;
+
+        ComboBox15.Items.Clear();
+        ComboBox15.Items.AddRange(["USER", "CAISSIER", "VENDEUR", "ADMIN"]);
 
         VisibleChanged += async (_, _) =>
         {

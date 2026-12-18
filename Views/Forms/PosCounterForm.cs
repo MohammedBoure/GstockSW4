@@ -64,6 +64,7 @@ public partial class PosCounterForm : Form
             Label2.Text = DateTime.Now.ToString("dd/MM/yyyy");
             Label3.Text = DateTime.Now.ToString("HH:mm:ss");
             Label8.Text = SessionService.Instance.CurrentUser?.Nom ?? "ADMIN";
+            ApplyRoleRestrictions();
             await LoadClientAsync("0001");
             await RefreshRefAndFavoritesAsync();
             await RefreshRecentSalesAsync();
@@ -387,7 +388,9 @@ public partial class PosCounterForm : Form
         GradientLabel6.Text = pv.ToString("0.00", CultureInfo.InvariantCulture);
         GradientLabel29.Text = product.Qt.ToString("0.##", CultureInfo.InvariantCulture);
         GradientLabel23.Text = pv.ToString("0.00", CultureInfo.InvariantCulture);
-        GradientLabel30.Text = product.Pa.ToString("0.00", CultureInfo.InvariantCulture);
+        GradientLabel30.Text = UserPermissionsService.Current.AllowViewProfitAndPurchaseCost
+            ? product.Pa.ToString("0.00", CultureInfo.InvariantCulture)
+            : "****";
 
         RecalculateTotals();
         UpdatePoleDisplay();
@@ -401,7 +404,9 @@ public partial class PosCounterForm : Form
         GradientLabel6.Text = line.Pv.ToString("0.00", CultureInfo.InvariantCulture);
         GradientLabel29.Text = line.Qt.ToString("0.##", CultureInfo.InvariantCulture);
         GradientLabel23.Text = line.Pv.ToString("0.00", CultureInfo.InvariantCulture);
-        GradientLabel30.Text = line.Pa.ToString("0.00", CultureInfo.InvariantCulture);
+        GradientLabel30.Text = UserPermissionsService.Current.AllowViewProfitAndPurchaseCost
+            ? line.Pa.ToString("0.00", CultureInfo.InvariantCulture)
+            : "****";
     }
 
     private void RemoveSelectedCartLine()
@@ -611,6 +616,15 @@ public partial class PosCounterForm : Form
             var div = new Product { Idref = "D", Desi = "DIVER", Pch = dlg.DiscountAmount, Pu = dlg.DiscountAmount, Pa = 0m, Qu = 1 };
             AddOrIncrementProduct(div, 1, dlg.DiscountAmount);
         }
+    }
+
+    private void ApplyRoleRestrictions()
+    {
+        var canSeeCost = UserPermissionsService.Current.AllowViewProfitAndPurchaseCost;
+        GradientLabel28.Visible = canSeeCost;
+        GradientLabel30.Visible = canSeeCost;
+        AdvGlowButton11.Visible = canSeeCost;
+        AdvGlowButton5.Visible = canSeeCost;
     }
 
     private void ClearCart()

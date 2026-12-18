@@ -180,7 +180,7 @@ public class OfficePager : Control
         int hit = -1;
         for (int i = 0; i < _tabRects.Count; i++)
         {
-            if (!_tabRects[i].IsEmpty && _tabRects[i].Contains(e.Location))
+            if (!_tabRects[i].IsEmpty && _pages[i].Enabled && _tabRects[i].Contains(e.Location))
             {
                 hit = i;
                 break;
@@ -211,7 +211,7 @@ public class OfficePager : Control
         if (!ShowTabs || e.Button != MouseButtons.Left) return;
         for (int i = 0; i < _tabRects.Count; i++)
         {
-            if (!_tabRects[i].IsEmpty && _tabRects[i].Contains(e.Location))
+            if (!_tabRects[i].IsEmpty && _pages[i].Enabled && _tabRects[i].Contains(e.Location))
             {
                 SelectedIndex = i;
                 break;
@@ -242,8 +242,9 @@ public class OfficePager : Control
                 var tr = _tabRects[i];
                 if (tr.IsEmpty) continue;
 
+                bool isEnabled = _pages[i].Enabled;
                 bool isSel = (i == _selectedIndex);
-                bool isHot = (i == _hoveredIndex);
+                bool isHot = isEnabled && (i == _hoveredIndex);
 
                 Color fill = isSel ? TabSelectedColor : (isHot ? TabHoverColor : TabNormalColor);
                 if (fill != Color.Transparent)
@@ -260,7 +261,9 @@ public class OfficePager : Control
                     e.Graphics.DrawLine(p, tr.Right, tr.Top, tr.Right, tr.Bottom);
                 }
 
-                Color tc = isSel ? TabSelectedTextColor : (isHot ? TabHoverTextColor : TabTextColor);
+                Color tc = !isEnabled
+                    ? Color.FromArgb(145, 185, 215)
+                    : (isSel ? TabSelectedTextColor : (isHot ? TabHoverTextColor : TabTextColor));
                 var title = string.IsNullOrWhiteSpace(_pages[i].PageTitle) ? _pages[i].Name : _pages[i].PageTitle;
                 TextRenderer.DrawText(e.Graphics, title, TabFont, tr, tc,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);

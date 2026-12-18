@@ -201,6 +201,7 @@ public partial class MainForm : Form
         AdvShapeButton21.Click += async (_, _) => await RunDatabaseRestoreAsync();
 
         SessionService.Instance.SessionChanged += (_, _) => ApplySessionState();
+        UserPermissionsService.PermissionsChanged += (_, _) => ApplySessionState();
         LicenseService.Instance.StatusChanged += (_, _) => ApplyLicenseState();
         AdvGlowButton9.Click += (_, _) => NavigationService.Instance.ShowModalForm("ActivationForm", this, true);
         Load += async (_, _) =>
@@ -259,9 +260,51 @@ public partial class MainForm : Form
             Label8.Text = session.CurrentUser.Nom;
             Label10.Text = session.CurrentUser.Typ;
             var licensed = IsHeadlessTestMode || LicenseService.Instance.CurrentStatus.IsUsable;
+            var perms = UserPermissionsService.Current;
             ctrl_Menu.Enabled = licensed;
-            AdvShapeButton73.Enabled = licensed;
+            AdvShapeButton73.Enabled = licensed && perms.Comptoir;
             AdvOfficePage10.Enabled = licensed && session.IsAdmin;
+            AdvOfficePage2.Enabled = licensed && perms.Fournisseurs;
+            AdvOfficePage3.Enabled = licensed && perms.Casse;
+            AdvOfficePage7.Enabled = licensed && perms.AllowViewProfitAndPurchaseCost;
+            AdvOfficePage6.Enabled = licensed && perms.GestionCamion;
+            AdvOfficePage8.Enabled = licensed && (perms.Produits || perms.Fournisseurs || perms.AllowViewProfitAndPurchaseCost);
+            AdvShapeButton22.Enabled = perms.Bons || perms.Factures || perms.Proforma || perms.Avoire;
+            AdvShapeButton23.Enabled = perms.Fournisseurs;
+            AdvShapeButton24.Enabled = perms.Produits;
+            AdvShapeButton36.Enabled = perms.GestionCamion;
+            AdvShapeButton34.Enabled = perms.AllowViewProfitAndPurchaseCost;
+            AdvShapeButton8.Enabled = perms.AllowViewProfitAndPurchaseCost;
+            AdvShapeButton15.Enabled = perms.AllowViewProfitAndPurchaseCost;
+            AdvShapeButton26.Enabled = perms.AllowViewProfitAndPurchaseCost;
+            AdvShapeButton32.Enabled = perms.AllowViewProfitAndPurchaseCost;
+            AdvShapeButton55.Enabled = perms.AllowViewProfitAndPurchaseCost;
+            AdvShapeButton5.Enabled = perms.AllowViewProfitAndPurchaseCost;
+            AdvShapeButton16.Enabled = perms.AllowViewProfitAndPurchaseCost;
+            AdvShapeButton25.Enabled = perms.Clients;
+            AdvShapeButton52.Enabled = perms.Comptoir;
+            AdvShapeButton3.Enabled = perms.Bons || perms.Factures || perms.Proforma;
+            AdvShapeButton2.Enabled = perms.Bons || perms.Factures || perms.Proforma || perms.Avoire;
+            AdvShapeButton6.Enabled = perms.Produits;
+            AdvShapeButton4.Enabled = perms.Produits;
+            AdvShapeButton38.Enabled = perms.Produits;
+            AdvShapeButton53.Enabled = perms.Produits;
+            AdvShapeButton10.Enabled = perms.Fournisseurs;
+            AdvShapeButton11.Enabled = perms.Fournisseurs;
+            AdvShapeButton30.Enabled = perms.Fournisseurs;
+            AdvShapeButton54.Enabled = perms.Fournisseurs;
+            AdvShapeButton7.Enabled = perms.Casse;
+            AdvShapeButton31.Enabled = perms.Casse;
+            AdvShapeButton12.Enabled = perms.GestionCamion;
+            AdvShapeButton39.Enabled = perms.GestionCamion;
+            AdvShapeButton13.Enabled = perms.GestionCamion;
+            AdvShapeButton37.Enabled = perms.GestionCamion;
+            AdvShapeButton56.Enabled = perms.GestionCamion;
+            AdvShapeButton19.Enabled = session.IsAdmin;
+            AdvShapeButton35.Enabled = session.IsAdmin;
+            AdvShapeButton20.Enabled = session.IsAdmin;
+            AdvShapeButton21.Enabled = session.IsAdmin;
+            ctrl_Menu.Invalidate();
             if (!string.IsNullOrWhiteSpace(session.Company?.Nom))
             {
                 Text = $"Gestion de stock - {session.Company.Nom}";
