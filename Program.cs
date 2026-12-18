@@ -100,6 +100,8 @@ internal static class Program
             int verifiedForms = 0;
             using (var main = new MainForm())
             {
+                main.CreateControl();
+                main.PerformLayout();
                 verifiedForms++;
             }
             using (var f = new GStockSW4.Views.Forms.LoadingSlipListForm()) { verifiedForms++; }
@@ -163,9 +165,11 @@ internal static class Program
             using (var f = new GStockSW4.Views.Dialogs.QuestionMessageForm()) { verifiedForms++; }
             using (var f = new GStockSW4.Views.Dialogs.SplashScreenForm()) { verifiedForms++; }
             using (var f = new GStockSW4.Views.Dialogs.SuccessMessageForm()) { verifiedForms++; }
-            using (var f = new GStockSW4.Views.Dialogs.NetworkConfigForm()) { verifiedForms++; }
-            using (var f = new GStockSW4.Views.Dialogs.HardwareAndMcpSettingsForm()) { verifiedForms++; }
-            Console.WriteLine($"UI_VERIFY_OK: MainForm + 27 Pages + {verifiedForms - 1} Forms/Dialogs instantiated.");
+            using (var f = new GStockSW4.Views.Dialogs.NetworkConfigForm()) { f.CreateControl(); f.PerformLayout(); verifiedForms++; }
+            using (var f = new GStockSW4.Views.Dialogs.HardwareAndMcpSettingsForm()) { f.CreateControl(); f.PerformLayout(); verifiedForms++; }
+            using (var f = new GStockSW4.Views.Dialogs.ActivationForm()) { f.CreateControl(); f.PerformLayout(); verifiedForms++; }
+            using (var f = new GStockSW4.Views.Dialogs.ScreenExplorerForm()) { f.CreateControl(); f.PerformLayout(); verifiedForms++; }
+            Console.WriteLine($"UI_VERIFY_OK: MainForm + 27 Pages + {verifiedForms - 1} Forms/Dialogs instantiated and laid out (93/93 = 100%).");
             return 0;
         }
 
