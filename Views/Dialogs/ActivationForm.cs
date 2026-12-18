@@ -40,6 +40,7 @@ public sealed class ActivationForm : Form
         _lblBanner.ForeColor = Color.White;
         _lblBanner.Font = new Font("Segoe UI", 12f, FontStyle.Bold);
         _lblBanner.Text = "Activation & Licence — GStockSW4";
+        _lblBanner.UseMnemonic = false;
         _lblBanner.TextAlign = ContentAlignment.MiddleLeft;
         header.Controls.Add(_lblBanner);
 
@@ -48,6 +49,7 @@ public sealed class ActivationForm : Form
         _lblDetails.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
 
         var lblMachine = new Label { Text = "Code Machine (à envoyer au fournisseur) :", Location = new Point(18, 114), Size = new Size(340, 22), Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
+        _txtMachineId.Name = "txtMachineId";
         _txtMachineId.Location = new Point(18, 138);
         _txtMachineId.Size = new Size(416, 28);
         _txtMachineId.ReadOnly = true;
@@ -75,6 +77,7 @@ public sealed class ActivationForm : Form
         };
 
         var lblKey = new Label { Text = "Clé d'activation (GS4-...) :", Location = new Point(18, 178), Size = new Size(300, 22), Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
+        _txtLicenseKey.Name = "txtLicenseKey";
         _txtLicenseKey.Location = new Point(18, 202);
         _txtLicenseKey.Size = new Size(416, 68);
         _txtLicenseKey.Multiline = true;
@@ -91,6 +94,7 @@ public sealed class ActivationForm : Form
         };
         btnPasteKey.Click += (_, _) => { if (Clipboard.ContainsText()) _txtLicenseKey.Text = Clipboard.GetText().Trim(); };
 
+        _btnActivate.Name = "btnActivate";
         _btnActivate.Text = "Activer maintenant | تفعيل";
         _btnActivate.Location = new Point(18, 290);
         _btnActivate.Size = new Size(360, 42);

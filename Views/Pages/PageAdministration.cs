@@ -49,11 +49,12 @@ public partial class PageAdministration : UserControl
         {
             Text = "Matériel POS, Balance & MCP...",
             Location = new Point(16, 8),
-            Size = new Size(215, 28),
+            Size = new Size(245, 28),
             BackColor = Color.FromArgb(30, 92, 148),
             ForeColor = Color.White,
             FlatStyle = FlatStyle.Flat,
             Font = UiFontStore.GetFont("Segoe UI", 8.5f, FontStyle.Bold),
+            UseMnemonic = false,
             Cursor = Cursors.Hand
         };
         btnHwMcp.FlatAppearance.BorderSize = 0;

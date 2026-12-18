@@ -421,6 +421,15 @@ public static class CommercialTools
 
     private static async Task<System.Drawing.Bitmap> RenderSaleBmpAsync(string nmrF, bool arabic)
     {
+        try
+        {
+            if (!SessionService.Instance.IsConnected)
+                await SessionService.Instance.InitializeAsync();
+            await SessionService.Instance.ReloadCompanyAsync();
+            await SessionService.Instance.ReloadSettingsAsync();
+        }
+        catch { }
+
         var salesRepo = new SalesRepository();
         var doc = await salesRepo.GetDocumentByNumberAsync(nmrF)
             ?? throw new InvalidOperationException($"Document vente '{nmrF}' introuvable.");
