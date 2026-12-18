@@ -65,6 +65,38 @@ public partial class PageAdministration : UserControl
         };
         Controls.Add(btnHwMcp);
         btnHwMcp.BringToFront();
+
+        var btnLogs = new Button
+        {
+            Text = "Journal (Logs)",
+            Location = new Point(269, 8),
+            Size = new Size(125, 28),
+            BackColor = Color.FromArgb(52, 73, 94),
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat,
+            Font = UiFontStore.GetFont("Segoe UI", 8.5f, FontStyle.Bold),
+            Cursor = Cursors.Hand
+        };
+        btnLogs.FlatAppearance.BorderSize = 0;
+        btnLogs.Click += (_, _) => NavigationService.Instance.NavigateToPage("AdvOfficePage24");
+        Controls.Add(btnLogs);
+        btnLogs.BringToFront();
+
+        var btnPerms = new Button
+        {
+            Text = "Permissions Utilisateurs",
+            Location = new Point(402, 8),
+            Size = new Size(175, 28),
+            BackColor = Color.FromArgb(41, 128, 185),
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat,
+            Font = UiFontStore.GetFont("Segoe UI", 8.5f, FontStyle.Bold),
+            Cursor = Cursors.Hand
+        };
+        btnPerms.FlatAppearance.BorderSize = 0;
+        btnPerms.Click += (_, _) => NavigationService.Instance.ShowModalForm("UserPermissionsForm", FindForm(), true);
+        Controls.Add(btnPerms);
+        btnPerms.BringToFront();
     }
 
     public async Task LoadCompanyAsync()

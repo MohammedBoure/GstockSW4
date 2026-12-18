@@ -59,6 +59,11 @@ internal static class Program
             return VerifyHardwareAsync().GetAwaiter().GetResult();
         }
 
+        if (args.Any(a => string.Equals(a, "--verify-backup", StringComparison.OrdinalIgnoreCase)))
+        {
+            return VerifyBackupRestoreAsync().GetAwaiter().GetResult();
+        }
+
         int pdfIdx = Array.FindIndex(args, a => string.Equals(a, "--export-pdfs", StringComparison.OrdinalIgnoreCase));
         if (pdfIdx >= 0)
         {
@@ -1323,6 +1328,47 @@ internal static class Program
         }
 
         Console.WriteLine($"PDF_EXPORT_ALL_OK: Count={exports.Count}, Dir={outDir}");
+        return 0;
+    }
+
+    private static async Task<int> VerifyBackupRestoreAsync()
+    {
+        var bakPath = Path.Combine(DatabaseBackupService.DefaultBackupFolder, $"verify_gstock_{DateTime.Now:yyyyMMdd_HHmmss}.bak");
+        var (okBk, msgBk, finalPath) = await DatabaseBackupService.BackupAsync(bakPath);
+        if (!okBk || !File.Exists(finalPath) || new FileInfo(finalPath).Length < 100_000)
+            throw new InvalidOperationException($"Backup failed or too small: {msgBk}");
+
+        var bakSize = new FileInfo(finalPath).Length;
+        var markerRef = $"BK-TEST-{Guid.NewGuid():N}"[..20];
+
+        await using (var conn = SqlConnectionFactory.CreateConnection())
+        {
+            await conn.OpenAsync();
+            await conn.ExecuteAsync(
+                "INSERT INTO log (userr, op, typ, ref, client, dat, tim) VALUES ('VERIFY', 'BACKUP_RESTORE_MARKER', 'TEST', @Ref, '', GETDATE(), '00:00:00');",
+                new { Ref = markerRef });
+            var beforeCount = await conn.ExecuteScalarAsync<int>("SELECT COUNT(1) FROM log WHERE ref = @Ref;", new { Ref = markerRef });
+            if (beforeCount != 1)
+                throw new InvalidOperationException("Failed to insert pre-restore marker.");
+        }
+
+        var (okRs, msgRs) = await DatabaseBackupService.RestoreAsync(finalPath);
+        if (!okRs)
+            throw new InvalidOperationException($"Restore failed: {msgRs}");
+
+        await using (var connAfter = SqlConnectionFactory.CreateConnection())
+        {
+            await connAfter.OpenAsync();
+            var afterMarker = await connAfter.ExecuteScalarAsync<int>("SELECT COUNT(1) FROM log WHERE ref = @Ref;", new { Ref = markerRef });
+            if (afterMarker != 0)
+                throw new InvalidOperationException("Marker survived restore; database was not rolled back!");
+
+            var prodCount = await connAfter.ExecuteScalarAsync<int>("SELECT COUNT(1) FROM product WHERE idp > 0;");
+            if (prodCount <= 0)
+                throw new InvalidOperationException("Restored database missing products.");
+            Console.WriteLine($"BACKUP_VERIFY_OK: BakSize={bakSize}, MarkerRolledBack=True, RestoredProducts={prodCount}, File={finalPath}");
+        }
+
         return 0;
     }
 }

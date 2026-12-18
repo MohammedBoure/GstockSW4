@@ -1,6 +1,8 @@
 using System.Drawing;
+using System.IO;
 using System.Windows.Forms;
 using GStockSW4.Controls;
+using GStockSW4.Data;
 using GStockSW4.Models;
 using GStockSW4.Services;
 using GStockSW4.Views.Dialogs;
@@ -191,12 +193,12 @@ public partial class MainForm : Form
         AdvShapeButton28.Click += (_, _) => AdvOfficePager2.SelectPage("AdvOfficePage23");
         AdvShapeButton34.Click += (_, _) => NavigationService.Instance.ShowModalForm("StockValuationForm", this, true);
 
-        AdvShapeButton16.Click += (_, _) => NavigationService.Instance.ShowModalForm("UserPermissionsForm", this, true);
-        AdvShapeButton5.Click += (_, _) => NavigationService.Instance.ShowModalForm("CashRegisterForm", this, true);
+        AdvShapeButton16.Click += (_, _) => NavigationService.Instance.ShowModalForm("CashRegisterForm", this, true);
+        AdvShapeButton5.Click += (_, _) => AdvOfficePager2.SelectPage("AdvOfficePage16");
         AdvShapeButton19.Click += (_, _) => AdvOfficePager2.SelectPage("AdvOfficePage9");
-        AdvShapeButton35.Click += (_, _) => NavigationService.Instance.ShowModalForm("LoginForm", this, true);
-        AdvShapeButton20.Click += (_, _) => AdvOfficePager2.SelectPage("AdvOfficePage24");
-        AdvShapeButton21.Click += (_, _) => NavigationService.Instance.ShowModalForm("SettingsForm", this, true);
+        AdvShapeButton35.Click += (_, _) => NavigationService.Instance.ShowModalForm("SettingsForm", this, true);
+        AdvShapeButton20.Click += async (_, _) => await RunDatabaseBackupAsync();
+        AdvShapeButton21.Click += async (_, _) => await RunDatabaseRestoreAsync();
 
         SessionService.Instance.SessionChanged += (_, _) => ApplySessionState();
         LicenseService.Instance.StatusChanged += (_, _) => ApplyLicenseState();
@@ -329,6 +331,86 @@ public partial class MainForm : Form
     {
         using var explorer = new GStockSW4.Views.Dialogs.ScreenExplorerForm();
         explorer.ShowDialog(this);
+    }
+
+    private async Task RunDatabaseBackupAsync()
+    {
+        if (!SessionService.Instance.IsAdmin)
+        {
+            MessageBox.Show("Opération réservée à l'administrateur.", "Sauvegarde", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        Directory.CreateDirectory(DatabaseBackupService.DefaultBackupFolder);
+        using var sfd = new SaveFileDialog
+        {
+            Title = "Sauvegarder la base de données gstock",
+            Filter = "Sauvegarde SQL Server (*.bak)|*.bak",
+            InitialDirectory = DatabaseBackupService.DefaultBackupFolder,
+            FileName = $"gstock_{DateTime.Now:yyyyMMdd_HHmm}.bak"
+        };
+        if (sfd.ShowDialog(this) != DialogResult.OK) return;
+
+        pbProgress.Visible = true;
+        pbProgress.Style = ProgressBarStyle.Marquee;
+        try
+        {
+            var (_, msg, _) = await DatabaseBackupService.BackupAsync(sfd.FileName);
+            await new LogRepository().WriteLogAsync(SessionService.Instance.CurrentUser?.Nom ?? "ADMIN",
+                $"Sauvegarde base de données : {Path.GetFileName(sfd.FileName)}", "BACKUP", sfd.FileName);
+            SuccessMessageForm.ShowMessage(msg, this);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Échec de la sauvegarde : {ex.Message}", "Sauvegarde", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            pbProgress.Visible = false;
+            pbProgress.Style = ProgressBarStyle.Blocks;
+        }
+    }
+
+    private async Task RunDatabaseRestoreAsync()
+    {
+        if (!SessionService.Instance.IsAdmin)
+        {
+            MessageBox.Show("Opération réservée à l'administrateur.", "Restauration", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        Directory.CreateDirectory(DatabaseBackupService.DefaultBackupFolder);
+        using var ofd = new OpenFileDialog
+        {
+            Title = "Restaurer la base de données gstock",
+            Filter = "Sauvegarde SQL Server (*.bak)|*.bak",
+            InitialDirectory = DatabaseBackupService.DefaultBackupFolder
+        };
+        if (ofd.ShowDialog(this) != DialogResult.OK) return;
+
+        if (QuestionMessageForm.Ask(
+            $"Voulez-vous vraiment restaurer la base depuis '{Path.GetFileName(ofd.FileName)}' ?\nLes données saisies après cette sauvegarde seront remplacées.",
+            this) != DialogResult.Yes)
+            return;
+
+        pbProgress.Visible = true;
+        pbProgress.Style = ProgressBarStyle.Marquee;
+        try
+        {
+            var (_, msg) = await DatabaseBackupService.RestoreAsync(ofd.FileName);
+            await SessionService.Instance.ReloadCompanyAsync();
+            await SessionService.Instance.ReloadSettingsAsync();
+            SuccessMessageForm.ShowMessage(msg, this);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Échec de la restauration : {ex.Message}", "Restauration", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            pbProgress.Visible = false;
+            pbProgress.Style = ProgressBarStyle.Blocks;
+        }
     }
 
     private void RegisterHostedPage(string pageKey, string title, UserControl content)

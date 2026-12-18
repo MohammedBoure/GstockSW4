@@ -9,6 +9,7 @@ Application services and configuration for navigation, LAN database settings, di
 - `SessionService.cs`: Singleton session state managing SQL connectivity, continuous health checks (`CheckHealthAsync`), authenticated `Account`, `CompanyInfo`, `AppSettings`, and audit log events.
 - `BarcodeRenderer.cs`: Pure GDI+ Code-39 barcode encoder and ticket bitmap generator (`4x2`, `5x3`, `5.8x4.3`).
 - `PrintService.cs`: PrintDocument & PrintPreviewDialog engine for sales/purchase invoices, POS thermal receipts, truck slips, catalogs, delivery bordereaux, and barcode tickets.
+- `DatabaseBackupService.cs`: Full SQL Server `.bak` backup and restore service (`SINGLE_USER` rollback, auto-staging via SQL default backup dir, pool clearing).
 - `HardwareIdService.cs`: Deterministic Windows hardware fingerprint generator (`XXXX-XXXX-XXXX-XXXX`).
 - `LicenseCrypto.cs`: Public-key-only ECDSA P-256 verification for `GS4-` activation keys.
 - `LicenseService.cs`: Singleton trial and activation state evaluator bound to `MainForm` and `ActivationForm`.
