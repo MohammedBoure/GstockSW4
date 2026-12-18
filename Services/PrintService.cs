@@ -151,7 +151,7 @@ public static class PrintService
         }
 
         int paperW = hw.PosPaperWidthMm == 58 ? 226 : 315;
-        var pageHeight = Math.Max(440, 310 + lines.Count * 24);
+        var pageHeight = Math.Max(460, 330 + lines.Count * (hw.PosPaperWidthMm == 58 ? 32 : 24));
         using var printDoc = new PrintDocument();
         printDoc.DocumentName = $"Ticket {doc.Ref}";
         if (!string.IsNullOrWhiteSpace(hw.PosPrinterName))
@@ -494,8 +494,11 @@ public static class PrintService
                 g.DrawString($"الصافي للدفع : {ttc:0.00} دج", h2Font, Brushes.Navy, new RectangleF(bounds.Left, y, 260, 20), rtlFmt); y += 20f;
                 g.DrawString($"المدفوع / الباقي : {vers:0.00} / {rest:0.00} دج", boldFont, Brushes.DimGray, new RectangleF(bounds.Left, y, 280, 18), rtlFmt); y += 22f;
                 var words = AmountToWordsHelper.ToFrenchDinars(ttc);
-                g.DrawString($"أُوقفت هذه الفاتورة عند مبلغ : {words}", boldFont, Brushes.Black,
-                    new RectangleF(bounds.Left, y, bounds.Width, 34), rtlFmt);
+                g.DrawString($"أُوقفت هذه الفاتورة عند مبلغ : {ttc:0.00} دج", boldFont, Brushes.Black,
+                    new RectangleF(bounds.Left, y, bounds.Width, 20), rtlFmt);
+                y += 18f;
+                g.DrawString($"Arrêté à : {words}", smallFont, Brushes.DimGray,
+                    new RectangleF(bounds.Left, y, bounds.Width, 26));
             }
             else
             {
@@ -535,19 +538,24 @@ public static class PrintService
             g.DrawString($"Tél: {company.Tel}", subFont, Brushes.Black, new RectangleF(bounds.Left, y, bounds.Width, 14), center);
             y += 15f;
         }
-        g.DrawString($"Bon N° {doc.Ref}  {doc.DateF:dd/MM/yyyy} {doc.Tim}", subFont, Brushes.Black, new RectangleF(bounds.Left, y, bounds.Width, 16), center);
-        y += 17f;
+        var hdrLine = $"Bon N° {doc.Ref}  {doc.DateF:dd/MM/yyyy} {doc.Tim}";
+        var hdrH = Math.Max(16f, g.MeasureString(hdrLine, subFont, (int)bounds.Width).Height + 2f);
+        g.DrawString(hdrLine, subFont, Brushes.Black, new RectangleF(bounds.Left, y, bounds.Width, hdrH), center);
+        y += hdrH + 2f;
         g.DrawString($"Client: {doc.Raison}", subFont, Brushes.Black, bounds.Left, y);
         y += 16f;
         g.DrawLine(pen, bounds.Left, y, bounds.Right, y);
         y += 6f;
 
+        float amountColW = narrow ? 58f : 72f;
+        float leftColW = Math.Max(80f, bounds.Width - amountColW);
         foreach (var l in lines)
         {
             var leftText = $"{l.Nomp} ({l.Qv:0.##}x{l.Pv:0.00})";
-            g.DrawString(leftText, subFont, Brushes.Black, new RectangleF(bounds.Left, y, bounds.Width - 72, 16));
-            g.DrawString($"{l.Mont:0.00}", boldSub, Brushes.Black, new RectangleF(bounds.Right - 72, y, 72, 16), right);
-            y += 18f;
+            var itemH = Math.Max(16f, g.MeasureString(leftText, subFont, (int)leftColW).Height + 2f);
+            g.DrawString(leftText, subFont, Brushes.Black, new RectangleF(bounds.Left, y, leftColW, itemH));
+            g.DrawString($"{l.Mont:0.00}", boldSub, Brushes.Black, new RectangleF(bounds.Right - amountColW, y, amountColW, 16), right);
+            y += itemH + 2f;
         }
 
         y += 4f;
